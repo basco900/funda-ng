@@ -430,6 +430,9 @@
 
 .artworkScene {
   position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex: 1;
   width: 100%;
   align-self: stretch;
@@ -437,37 +440,24 @@
   min-height: 0;
   margin-inline: -10px;
   overflow: hidden;
-  transform: perspective(1000px) rotateY(calc(var(--tilt-x, 0) * 9deg)) rotateX(calc(var(--tilt-y, 0) * -9deg));
-  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.artworkScene::before {
-  content: "";
-  position: absolute;
-  inset: -10% -8% -4%;
-  border-radius: 50%;
-  background:
-    repeating-radial-gradient(ellipse at 52% 50%, transparent 0 16%, rgba(102, 0, 51, 0.04) 16.2% 16.45%, transparent 16.7% 25%),
-    radial-gradient(circle at 64% 38%, rgba(102, 0, 51, 0.08), transparent 34%);
-  transform: rotate(-12deg) scaleY(0.68);
-  opacity: 0.9;
-}
-
-:global([data-theme="dark"]) .artworkScene::before {
-  background:
-    repeating-radial-gradient(ellipse at 52% 50%, transparent 0 16%, rgba(255, 255, 255, 0.055) 16.2% 16.45%, transparent 16.7% 25%),
-    radial-gradient(circle at 64% 38%, rgba(102, 0, 51, 0.16), transparent 34%);
 }
 
 .artworkImage {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  animation: object-in 760ms cubic-bezier(0.16, 1, 0.3, 1) both, soft-float 5.8s ease-in-out 800ms infinite;
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  border-bottom: 2px solid rgba(102, 0, 51, 0.18);
+  border-radius: 0 0 46% 46% / 0 0 18% 18%;
+  background: linear-gradient(to top, rgba(102, 0, 51, 0.035), transparent 24%);
 }
 
-.artworkImage img {
-  object-fit: contain;
+:global([data-theme="dark"]) .artworkImage {
+  border-bottom-color: rgba(194, 69, 126, 0.28);
+  background: linear-gradient(to top, rgba(140, 26, 79, 0.09), transparent 24%);
 }
 
 .mobileActions {
@@ -1428,16 +1418,6 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes object-in {
-  from { opacity: 0; transform: translateY(32px) scale(0.96); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-@keyframes soft-float {
-  0%, 100% { transform: translateY(0) rotate(0); }
-  50% { transform: translateY(-12px) rotate(1deg); }
-}
-
 @keyframes fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -1968,16 +1948,6 @@
   .mobileStoryCard {
     padding-bottom: 0;
   }
-}
-
-@keyframes object-in {
-  from { opacity: 0; transform: translateY(22px) scale(0.94) rotate(-2deg); }
-  to { opacity: 1; transform: translateY(0) scale(1) rotate(0); }
-}
-
-@keyframes soft-float {
-  0%, 100% { transform: translateY(0) rotate(0); }
-  50% { transform: translateY(-8px) rotate(0.7deg); }
 }
 
 @keyframes fade-in {
@@ -3214,29 +3184,17 @@
   background: transparent;
   opacity: 0;
   visibility: hidden;
-  transform: perspective(1000px) rotateY(calc(var(--tilt-x, 0) * 9deg)) rotateX(calc(var(--tilt-y, 0) * -9deg)) translateY(10px) scale(0.985);
   transition:
     opacity 420ms ease,
-    transform 560ms cubic-bezier(0.16, 1, 0.3, 1),
-    visibility 0s linear 560ms;
-  will-change: opacity, transform;
-}
-
-.artworkColumn > .artworkScene::before {
-  content: none;
-}
-
-.artworkColumn .artworkImage,
-.artworkColumn .artworkImage img {
-  background: transparent;
+    visibility 0s linear 420ms;
+  will-change: opacity;
 }
 
 .artworkColumn > .artworkScene[data-active="true"] {
   z-index: 1;
   opacity: 1;
   visibility: visible;
-  transform: perspective(1000px) rotateY(calc(var(--tilt-x, 0) * 9deg)) rotateX(calc(var(--tilt-y, 0) * -9deg)) translateY(0) scale(1);
-  transition-delay: 90ms, 90ms, 0s;
+  transition-delay: 90ms, 0s;
 }
 
 @media (prefers-reduced-motion: reduce) {

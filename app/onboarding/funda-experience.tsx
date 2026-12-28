@@ -54,33 +54,6 @@ function useReducedMotion() {
   return reducedMotion;
 }
 
-function useParallaxTilt(enabled = true) {
-  useEffect(() => {
-    if (!enabled) return;
-    let rafId: number | null = null;
-
-    const handleMove = (e: MouseEvent) => {
-      if (rafId !== null) return;
-      rafId = window.requestAnimationFrame(() => {
-        const { innerWidth, innerHeight } = window;
-        const x = ((e.clientX / innerWidth - 0.5) * 2).toFixed(3);
-        const y = ((e.clientY / innerHeight - 0.5) * 2).toFixed(3);
-        document.documentElement.style.setProperty("--tilt-x", x);
-        document.documentElement.style.setProperty("--tilt-y", y);
-        rafId = null;
-      });
-    };
-
-    window.addEventListener("mousemove", handleMove, { passive: true });
-    return () => {
-      window.removeEventListener("mousemove", handleMove);
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
-      document.documentElement.style.removeProperty("--tilt-x");
-      document.documentElement.style.removeProperty("--tilt-y");
-    };
-  }, [enabled]);
-}
-
 function StoryArtwork({
   story,
   index,
@@ -98,16 +71,16 @@ function StoryArtwork({
       aria-hidden={!active}
       hidden={!active}
     >
-      <div className={styles.artworkImage}>
-        <Image
-          src={story.artwork}
-          alt={story.artworkAlt}
-          fill
-          sizes="(max-width: 767px) 86vw, (max-width: 1180px) 36vw, 32vw"
-          loading="eager"
-          fetchPriority={index === 0 ? "high" : "auto"}
-        />
-      </div>
+      <Image
+        className={styles.artworkImage}
+        src={story.artwork}
+        alt={story.artworkAlt}
+        width={1254}
+        height={1254}
+        sizes="(max-width: 767px) 86vw, (max-width: 1180px) 36vw, 32vw"
+        loading="eager"
+        fetchPriority={index === 0 ? "high" : "auto"}
+      />
     </div>
   );
 }
@@ -154,7 +127,6 @@ function FloatingGlassDock({ onNavigate }: { onNavigate: (target: SheetType) => 
 export default function FundaExperience({ stories }: FundaExperienceProps) {
   const pathname = usePathname();
   const reducedMotion = useReducedMotion();
-  useParallaxTilt(!reducedMotion);
   const { resolved: resolvedTheme, setTheme, toggleTheme } = useTheme();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
