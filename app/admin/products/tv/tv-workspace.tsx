@@ -64,7 +64,7 @@ type TransactionRow = {
     subscriptionType?: string;
   } | null;
   created_at: string;
-  user?: { id: string; phone?: string | null; email?: string | null } | null;
+  user?: { id: string; name?: string | null; phone?: string | null; email?: string | null } | null;
 };
 
 const OPERATOR_OPTIONS = [
@@ -508,7 +508,7 @@ export default function CableTvWorkspace({
                     <tr key={tx.id}>
                       <td>
                         <div className={styles.cellTitle}>
-                          <strong>{tx.metadata?.customerName || tx.user?.phone || tx.user?.email || "Customer"}</strong>
+                          <strong>{tx.metadata?.customerName || tx.user?.name || tx.user?.phone || tx.user?.email || "Customer"}</strong>
                           <small>Smartcard {tx.destination}</small>
                         </div>
                       </td>

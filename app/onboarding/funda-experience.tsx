@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -153,7 +153,6 @@ function FloatingGlassDock({ onNavigate }: { onNavigate: (target: SheetType) => 
 
 export default function FundaExperience({ stories }: FundaExperienceProps) {
   const pathname = usePathname();
-  const router = useRouter();
   const reducedMotion = useReducedMotion();
   useParallaxTilt(!reducedMotion);
   const { resolved: resolvedTheme, setTheme, toggleTheme } = useTheme();
@@ -185,7 +184,12 @@ export default function FundaExperience({ stories }: FundaExperienceProps) {
 
   useEffect(() => {
     document.documentElement.dataset.fundaReady = "true";
-    return () => { delete document.documentElement.dataset.fundaReady; };
+    const syncAuthWithHistory = () => setAuthOverride(null);
+    window.addEventListener("popstate", syncAuthWithHistory);
+    return () => {
+      delete document.documentElement.dataset.fundaReady;
+      window.removeEventListener("popstate", syncAuthWithHistory);
+    };
   }, []);
 
   const moveTo = useCallback((nextIndex: number) => {
@@ -300,7 +304,6 @@ export default function FundaExperience({ stories }: FundaExperienceProps) {
       onTouchEnd={onTouchEnd}
       data-auth-open={Boolean(authMode)}
     >
-      <div className={styles.ambient} aria-hidden="true" />
       <section
         className={styles.storyPanel}
         data-paused={isPaused || Boolean(menuOpen) || Boolean(authMode) || Boolean(activeSheet)}
@@ -308,6 +311,11 @@ export default function FundaExperience({ stories }: FundaExperienceProps) {
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
       >
+        <div className={styles.ambient} aria-hidden="true">
+          <span className={styles.ambientGrid} />
+          <span className={styles.ambientArcs} />
+          <span className={styles.ambientDisc} />
+        </div>
         <header className={styles.header}>
           <Link href="/" className={styles.wordmark} aria-label="Funda home" onClick={() => { setMenuOpen(false); closeSheet(); }}>
             funda<span>.</span>
@@ -343,7 +351,6 @@ export default function FundaExperience({ stories }: FundaExperienceProps) {
                   className={styles.copyBlock}
                   data-active={index === currentIndex}
                   aria-hidden={index !== currentIndex}
-                  hidden={index !== currentIndex}
                 >
                   <h1>
                     {item.headline.split("\n")[0]}

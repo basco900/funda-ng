@@ -5,7 +5,7 @@ test.describe("Funda onboarding", () => {
     await page.goto("/");
 
     await expect(page.getByRole("link", { name: "Funda home" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: /More data\. Less money\./ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Cheaper Data Across Every Network" })).toBeVisible();
 
     const viewportFit = await page.evaluate(() => ({
       bodyWidth: document.body.scrollWidth,
@@ -16,21 +16,29 @@ test.describe("Funda onboarding", () => {
     expect(viewportFit.bodyWidth).toBeLessThanOrEqual(viewportFit.viewportWidth);
     expect(viewportFit.bodyHeight).toBeLessThanOrEqual(viewportFit.viewportHeight);
 
-    await page.getByRole("button", { name: "Next story" }).click();
-    await expect(page.getByRole("heading", { name: /Recharge\. Just like that\./ })).toBeVisible();
+    await page.getByRole("button", { name: "Next slide" }).click();
+    await expect(page.getByRole("heading", { name: "Pay Less With Brand Coupons" })).toBeVisible();
 
-    await page.keyboard.press("ArrowDown");
-    await expect(page.getByRole("heading", { name: /Lights on\. Stress off\./ })).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByRole("heading", { name: "Compare Flights In One Place" })).toBeVisible();
+    await expect(page.getByText("Coming soon: compare local and international fares", { exact: false })).toBeVisible();
 
-    await page.getByRole("button", { name: "Show story 4: Why pay more?" }).click();
-    await expect(page.getByRole("heading", { name: "Why pay more?" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Next story" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Next slide" }).click();
+    await expect(page.getByRole("heading", { name: "Send Airtime Across Every Network" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Next slide" }).click();
+    await expect(page.getByRole("heading", { name: "Electricity Tokens Without The Trip" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Show story 6: Every TV Renewal, One Wallet" }).click();
+    await expect(page.getByRole("heading", { name: "Every TV Renewal, One Wallet" })).toBeVisible();
+    await page.getByRole("button", { name: "Next slide" }).click();
+    await expect(page.getByRole("heading", { name: "Cheaper Data Across Every Network" })).toBeVisible();
   });
 
   test("autoplays when there has been no manual interaction", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: /More data\. Less money\./ })).toBeVisible();
-    await expect(page.getByRole("heading", { name: /Recharge\. Just like that\./ })).toBeVisible({ timeout: 7_500 });
+    await expect(page.getByRole("heading", { name: "Cheaper Data Across Every Network" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Pay Less With Brand Coupons" })).toBeVisible({ timeout: 7_500 });
   });
 
   test("supports wheel navigation and honors reduced motion", async ({ page }) => {
@@ -38,23 +46,24 @@ test.describe("Funda onboarding", () => {
     await page.goto("/");
     await expect(page.locator('html[data-funda-ready="true"]')).toBeAttached();
     await page.locator("main").dispatchEvent("wheel", { deltaY: 420 });
-    await expect(page.getByRole("heading", { name: /Recharge\. Just like that\./ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Pay Less With Brand Coupons" })).toBeVisible();
 
     await page.waitForTimeout(6_300);
-    await expect(page.getByRole("heading", { name: /Recharge\. Just like that\./ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Pay Less With Brand Coupons" })).toBeVisible();
   });
 
-  test("supports a vertical touch gesture", async ({ page }, testInfo) => {
+  test("supports a horizontal touch gesture", async ({ page }, testInfo) => {
     test.skip(!testInfo.project.name.startsWith("mobile"), "Touch gesture is covered by the mobile project.");
     await page.goto("/");
+    await expect(page.locator('html[data-funda-ready="true"]')).toBeAttached();
     const experience = page.locator("main");
     await experience.dispatchEvent("touchstart", {
-      touches: [{ identifier: 1, clientX: 190, clientY: 610 }],
+      touches: [{ identifier: 1, clientX: 290, clientY: 420 }],
     });
     await experience.dispatchEvent("touchend", {
-      changedTouches: [{ identifier: 1, clientX: 190, clientY: 420 }],
+      changedTouches: [{ identifier: 1, clientX: 100, clientY: 420 }],
     });
-    await expect(page.getByRole("heading", { name: /Recharge\. Just like that\./ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Pay Less With Brand Coupons" })).toBeVisible();
   });
 
   test("completes the registration design preview without creating a session", async ({ page }) => {
@@ -97,7 +106,7 @@ test.describe("Funda onboarding", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
 
-    const story = page.locator("section", { has: page.getByRole("heading", { name: /More data\. Less money\./ }) });
+    const story = page.locator("section", { has: page.getByRole("heading", { name: "Cheaper Data Across Every Network" }) });
     await story.evaluate((element) => { element.setAttribute("data-persistence-check", "stable"); });
     const before = await story.boundingBox();
 
@@ -115,7 +124,7 @@ test.describe("Funda onboarding", () => {
   test("has stable first-screen visuals", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: /More data\. Less money\./ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Cheaper Data Across Every Network" })).toBeVisible();
     await expect(page).toHaveScreenshot("funda-first-screen.png", { fullPage: true });
 
     await page.goto("/register");

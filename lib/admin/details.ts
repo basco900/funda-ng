@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "../supabase/admin";
+import { resolveCustomerMap } from "./customer-directory";
 
 export async function loadCustomer360(userId: string) {
   const client = createAdminClient();
@@ -27,8 +28,12 @@ export async function loadTransaction360(transactionId: string) {
     .eq("id", transactionId)
     .maybeSingle();
   if (error || !record) return null;
-  const { data: profile } = await client.from("profiles").select("full_name").eq("id", record.user_id).maybeSingle();
-  const transaction = { ...record, profile };
+  const customerMap = await resolveCustomerMap(client, [record.user_id]);
+  const resolved = customerMap.get(record.user_id);
+  const transaction = {
+    ...record,
+    profile: { full_name: resolved?.name || "Customer", contact: resolved?.contact ?? null },
+  };
   const [events, attempts, refunds, disputes, ledger, apiLogs, cashback] = await Promise.all([
     client.from("transaction_events").select("*").eq("transaction_id", transactionId).order("created_at", { ascending: true }),
     client

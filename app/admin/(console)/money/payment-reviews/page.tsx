@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { requireAdminPermission } from "../../../../../lib/admin/auth";
+import { resolveCustomerMap } from "../../../../../lib/admin/customer-directory";
 import { createAdminClient } from "../../../../../lib/supabase/admin";
 import styles from "../../../admin.module.css";
 import ReviewActions from "./review-actions";
@@ -47,6 +49,10 @@ export default async function PaymentReviewsPage({ searchParams }: { searchParam
   ]);
   const pendingRows = (pending ?? []) as ReviewRow[];
   const recentRows = (recent ?? []) as ReviewRow[];
+  const customerMap = await resolveCustomerMap(client, [
+    ...pendingRows.flatMap((row) => [row.user_id, row.suggested_user_id]),
+    ...recentRows.map((row) => row.user_id),
+  ]);
   const heldValue = pendingRows.reduce((sum, row) => sum + Number(row.amount ?? 0), 0);
   const waiting = reason ? pendingRows.filter((row) => row.reason === reason) : pendingRows;
   const resolved = outcome ? recentRows.filter((row) => row.status === outcome) : recentRows;
@@ -83,10 +89,12 @@ export default async function PaymentReviewsPage({ searchParams }: { searchParam
         </div>
         <div className={styles.workspaceTableWrap}>
           <table className={styles.workspaceTable}>
-            <thead><tr><th>Received</th><th>Reason</th><th data-align="right">Amount</th><th>Sender</th><th>Charge</th><th>Resolve</th></tr></thead>
+            <thead><tr><th>Received</th><th>Customer</th><th>Reason</th><th data-align="right">Amount</th><th>Sender</th><th>Charge</th><th>Resolve</th></tr></thead>
             <tbody>
               {waiting.length ? waiting.map((row) => {
                 const transfer = row.payload?.data?.payment_method_details?.bank_transfer;
+                const matchedId = row.user_id ?? row.suggested_user_id;
+                const matchedCustomer = matchedId ? customerMap.get(matchedId) : undefined;
                 return (
                   <tr key={row.id}>
                     <td>
@@ -94,6 +102,18 @@ export default async function PaymentReviewsPage({ searchParams }: { searchParam
                         <strong>{dateLabel(row.created_at)}</strong>
                         <small>{timeLabel(row.created_at)}</small>
                       </div>
+                    </td>
+                    <td>
+                      {matchedCustomer && matchedId ? (
+                        <div className={styles.cellTitle}>
+                          <Link href={`/admin/users/${matchedId}`} className="font-semibold text-zinc-900 hover:text-primary hover:underline">
+                            {matchedCustomer.name}
+                          </Link>
+                          {matchedCustomer.contact ? <small>{matchedCustomer.contact}</small> : null}
+                        </div>
+                      ) : (
+                        <span className={styles.cellMuted}>Unmatched</span>
+                      )}
                     </td>
                     <td><span className={styles.statusPill} data-status="pending">{reasonLabels[row.reason] ?? row.reason}</span></td>
                     <td data-align="right" className={styles.cellPlain}>{row.amount !== null ? money(Number(row.amount)) : "—"} {row.currency && row.currency !== "NGN" ? row.currency : ""}</td>
@@ -109,7 +129,7 @@ export default async function PaymentReviewsPage({ searchParams }: { searchParam
                 );
               }) : (
                 <tr>
-                  <td colSpan={6}>
+                  <td colSpan={7}>
                     <div className={styles.tableEmpty}>
                       <AdminIcon name="check" />
                       <strong>{reason ? "Nothing Held for This Reason" : "Nothing Is Waiting for Review"}</strong>
@@ -149,7 +169,18 @@ export default async function PaymentReviewsPage({ searchParams }: { searchParam
                   <td><span className={styles.statusPill} data-status={row.status}>{row.status}</span></td>
                   <td className={styles.cellPlain}>{reasonLabels[row.reason] ?? row.reason}</td>
                   <td data-align="right" className={styles.cellPlain}>{row.amount !== null ? money(Number(row.amount)) : "—"}</td>
-                  <td><code>{row.user_id ? row.user_id.slice(0, 8) : "—"}</code></td>
+                  <td>
+                    {row.user_id ? (
+                      <div className={styles.cellTitle}>
+                        <Link href={`/admin/users/${row.user_id}`} className="font-semibold text-zinc-900 hover:text-primary hover:underline">
+                          {customerMap.get(row.user_id)?.name ?? row.user_id.slice(0, 8)}
+                        </Link>
+                        {customerMap.get(row.user_id)?.contact ? <small>{customerMap.get(row.user_id)?.contact}</small> : null}
+                      </div>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
                   <td className={styles.cellMuted}>{row.resolution_note ?? "—"}</td>
                 </tr>
               )) : (

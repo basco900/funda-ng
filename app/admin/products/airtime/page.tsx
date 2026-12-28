@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 import { requireAdminPermission } from "../../../../lib/admin/auth";
+import { resolveCustomerMap } from "../../../../lib/admin/customer-directory";
 import { createAdminClient } from "../../../../lib/supabase/admin";
 import { loadServicePurchases, purchaseStatusFrom } from "../../../../lib/admin/purchases";
 import AirtimeWorkspace from "./airtime-workspace";
@@ -44,12 +45,26 @@ export default async function AdminAirtimePage({ searchParams }: { searchParams:
   ]);
 
   const userIds = [...new Set(recentAirtimeTx.map((tx) => String(tx.user_id)))];
-  const { data: profiles } = userIds.length ? await client.from("profiles").select("id,full_name").in("id", userIds) : { data: [] };
-  const names = new Map((profiles ?? []).map((profile) => [profile.id, profile.full_name]));
+  const customerMap = await resolveCustomerMap(client, userIds);
   const normalizedTx: TransactionRecord[] = recentAirtimeTx.map((record) => {
     const meta = (record.metadata ?? {}) as Record<string, unknown>;
     const tx = { ...record }; delete tx.metadata;
-    return { ...tx, mode: String(meta.mode ?? "vtu"), network: String(meta.network ?? ""), quantity: Number(meta.quantity ?? 1), unitAmount: Number(meta.unitAmount ?? record.amount), pinCount: Number(meta.pinCount ?? 0), deliveryStatus: String(meta.deliveryStatus ?? (record.status === "successful" ? "ready" : "awaiting_provider")), user: { id: String(record.user_id), name: names.get(String(record.user_id)) || "Customer" } } as TransactionRecord;
+    const resolved = customerMap.get(String(record.user_id));
+    return {
+      ...tx,
+      mode: String(meta.mode ?? "vtu"),
+      network: String(meta.network ?? ""),
+      quantity: Number(meta.quantity ?? 1),
+      unitAmount: Number(meta.unitAmount ?? record.amount),
+      pinCount: Number(meta.pinCount ?? 0),
+      deliveryStatus: String(meta.deliveryStatus ?? (record.status === "successful" ? "ready" : "awaiting_provider")),
+      user: {
+        id: String(record.user_id),
+        name: resolved?.name || "Customer",
+        email: resolved?.email ?? null,
+        phone: resolved?.phone ?? null,
+      },
+    } as TransactionRecord;
   });
 
   return (

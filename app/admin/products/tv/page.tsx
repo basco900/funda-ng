@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 import { requireAdminPermission } from "../../../../lib/admin/auth";
+import { resolveCustomerMap } from "../../../../lib/admin/customer-directory";
 import { createAdminClient } from "../../../../lib/supabase/admin";
 import { loadServicePurchases, purchaseStatusFrom } from "../../../../lib/admin/purchases";
 import CableTvWorkspace from "./tv-workspace";
@@ -31,13 +32,20 @@ export default async function AdminCableTvPage({ searchParams }: { searchParams:
       .from("provider_registry")
       .select("id, name, slug, status")
       .order("name"),
-    loadServicePurchases({ serviceTypes: ["tv", "cable_tv", "cable"], select: "id, internal_reference, provider_reference, destination, amount, status, service_type, metadata, created_at, user:users(id, phone, email)", status: purchaseStatus, limit: 20 }),
+    loadServicePurchases({ serviceTypes: ["tv", "cable_tv", "cable"], select: "id, user_id, internal_reference, provider_reference, destination, amount, status, service_type, metadata, created_at", status: purchaseStatus, limit: 20 }),
   ]);
 
-  const normalizedTx = (recentTvTx as TransactionRecord[]).map((t) => ({
-    ...t,
-    user: Array.isArray(t.user) ? t.user[0] ?? null : t.user,
-  }));
+  const customerMap = await resolveCustomerMap(
+    client,
+    recentTvTx.map((row) => (typeof row.user_id === "string" ? row.user_id : null)),
+  );
+  const normalizedTx = (recentTvTx as Array<TransactionRecord & { user_id?: string }>).map((t) => {
+    const resolved = t.user_id ? customerMap.get(t.user_id) : undefined;
+    return {
+      ...t,
+      user: resolved ? { id: resolved.id, name: resolved.name, phone: resolved.phone, email: resolved.email } : null,
+    };
+  });
 
   return (
     <CableTvWorkspace

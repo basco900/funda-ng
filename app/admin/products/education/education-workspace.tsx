@@ -61,7 +61,7 @@ type TransactionRow = {
   service_type: string;
   metadata?: Record<string, unknown> | null;
   created_at: string;
-  user?: { id: string; phone?: string | null; email?: string | null } | null;
+  user?: { id: string; name?: string | null; phone?: string | null; email?: string | null } | null;
 };
 
 export default function EducationWorkspace({
@@ -568,7 +568,7 @@ export default function EducationWorkspace({
                     <tr key={tx.id}>
                       <td>
                         <div className={styles.cellTitle}>
-                          <strong>{tx.user?.phone || tx.user?.email || "Customer"}</strong>
+                          <strong>{tx.user?.name || tx.user?.phone || tx.user?.email || "Customer"}</strong>
                           <small>{tx.destination}</small>
                         </div>
                       </td>

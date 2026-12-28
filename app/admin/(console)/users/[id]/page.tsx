@@ -31,7 +31,7 @@ export default async function CustomerDetailPage({ params, searchParams }: { par
         Customers
       </Link>
 
-      <PageHeader title={customer.profile.full_name || "Unnamed Customer"} actions={<StatusBadge value={accountStatus} />} />
+      <PageHeader title={customer.profile.full_name?.trim() || customer.profile.display_name?.trim() || customer.auth?.email || customer.auth?.phone || "Unnamed Customer"} actions={<StatusBadge value={accountStatus} />} />
 
       <StatBand
         stats={[
@@ -72,10 +72,12 @@ export default async function CustomerDetailPage({ params, searchParams }: { par
                 title={item.internal_reference}
                 detail={`${item.service_type.replaceAll("_", " ")} · ${dateTime(item.created_at)}`}
                 trailing={
-                  <>
-                    <span className="hidden text-[13.5px] font-semibold text-zinc-900 tabular-nums sm:block">{money(Number(item.amount))}</span>
-                    <StatusBadge value={item.status} size="sm" />
-                  </>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <span className="hidden w-[96px] text-right text-[13.5px] font-semibold text-zinc-900 tabular-nums sm:block">{money(Number(item.amount))}</span>
+                    <div className="flex justify-end sm:w-[104px]">
+                      <StatusBadge value={item.status} size="sm" />
+                    </div>
+                  </div>
                 }
               />
             ))}

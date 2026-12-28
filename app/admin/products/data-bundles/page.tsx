@@ -1,4 +1,5 @@
 import { requireAdminPermission } from "../../../../lib/admin/auth";
+import { resolveCustomerMap } from "../../../../lib/admin/customer-directory";
 import { loadServicePurchases, purchaseStatusFrom } from "../../../../lib/admin/purchases";
 import { createAdminClient } from "../../../../lib/supabase/admin";
 import DataBundlesWorkspace from "../../(console)/products/data-bundles/data-bundles-workspace";
@@ -56,7 +57,7 @@ export default async function DataBundlesPage({
       .order("sort_order"),
     loadServicePurchases({
       serviceTypes: ["data"],
-      select: "id,internal_reference,provider_reference,destination,amount,provider_cost,cashback_amount,gross_margin,status,service_type,metadata,created_at,user:users(id,phone,email),provider:provider_registry(name,slug)",
+      select: "id,user_id,internal_reference,provider_reference,destination,amount,provider_cost,cashback_amount,gross_margin,status,service_type,metadata,created_at,provider:provider_registry(name,slug)",
       status: purchaseStatus,
       limit: 30,
     }),
@@ -79,6 +80,21 @@ export default async function DataBundlesPage({
       .gte("created_at", since30d)
       .limit(1000),
   ]);
+
+  const purchaseCustomerMap = await resolveCustomerMap(
+    client,
+    recentPurchases.map((row) => (typeof row.user_id === "string" ? row.user_id : null)),
+  );
+  const enrichedPurchases = recentPurchases.map((row) => {
+    const uid = typeof row.user_id === "string" ? row.user_id : "";
+    const resolved = uid ? purchaseCustomerMap.get(uid) : undefined;
+    return {
+      ...row,
+      user: resolved
+        ? { id: resolved.id, name: resolved.name, email: resolved.email, phone: resolved.phone }
+        : null,
+    };
+  });
 
   const txRows = recentStatsTx ?? [];
   const providerNameMap = new Map((providers ?? []).map((p) => [p.id, p.name]));
@@ -148,7 +164,7 @@ export default async function DataBundlesPage({
       bundles={bundles ?? []}
       productOffers={productOffers ?? []}
       categories={categories ?? []}
-      recentPurchases={recentPurchases}
+      recentPurchases={enrichedPurchases}
       purchaseFilter={purchaseFilter}
       cashbackEnabled={Boolean(cashbackFlag?.enabled)}
       activeCoupons={activeCoupons ?? []}

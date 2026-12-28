@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createAdminClient } from "../supabase/admin";
+import { resolveCustomerMap } from "./customer-directory";
 
 export type AdminWorkspaceRow = { id: string; href?: string; cells: Record<string, string | number | null> };
 export type AdminWorkspaceData = {
@@ -67,7 +68,7 @@ const genericWorkspaces: Record<string, GenericDefinition> = {
     { key: "referrer", label: "Referrer", source: "referrer_user_id" }, { key: "referred", label: "Referred", source: "referred_user_id" }, { key: "reward", label: "Reward", source: "reward_amount", kind: "money", align: "right" }, { key: "status", label: "Status", kind: "status" }, { key: "created", label: "Created", source: "created_at", kind: "date" },
   ] },
   "/admin/money/refunds": { table: "refund_requests", select: "id,transaction_id,amount,reason,status,created_at", order: "created_at", statusColumn: "status", columns: [
-    { key: "request", label: "Request", source: "id" }, { key: "transaction", label: "Transaction", source: "transaction_id" }, { key: "amount", label: "Amount", kind: "money", align: "right" }, { key: "status", label: "Status", kind: "status" }, { key: "created", label: "Created", source: "created_at", kind: "date" },
+    { key: "customer", label: "Customer" }, { key: "transaction", label: "Transaction", source: "transaction_id" }, { key: "request", label: "Request", source: "id" }, { key: "amount", label: "Amount", kind: "money", align: "right" }, { key: "status", label: "Status", kind: "status" }, { key: "created", label: "Created", source: "created_at", kind: "date" },
   ] },
   "/admin/money/reconciliation": { table: "reconciliation_runs", select: "id,run_type,status,matched_count,mismatch_count,internal_value,created_at", order: "created_at", statusColumn: "status", columns: [
     { key: "run", label: "Run", source: "id" }, { key: "type", label: "Type", source: "run_type", kind: "status" }, { key: "matched", label: "Matched", source: "matched_count" }, { key: "mismatches", label: "Mismatches", source: "mismatch_count" }, { key: "value", label: "Internal value", source: "internal_value", kind: "money", align: "right" }, { key: "status", label: "Status", kind: "status" },
@@ -103,7 +104,7 @@ const genericWorkspaces: Record<string, GenericDefinition> = {
     { key: "title", label: "Incident" }, { key: "service", label: "Service", source: "service_type", kind: "status" }, { key: "severity", label: "Severity", kind: "status" }, { key: "affected", label: "Affected", source: "affected_transaction_count" }, { key: "value", label: "Value", source: "affected_value", kind: "money", align: "right" }, { key: "status", label: "Status", kind: "status" },
   ] },
   "/admin/operations/manual": { table: "admin_approval_requests", select: "id,action_type,entity_type,risk_level,status,requested_by,expires_at,created_at", order: "created_at", statusColumn: "status", columns: [
-    { key: "action", label: "Action", source: "action_type", kind: "status" }, { key: "entity", label: "Entity", source: "entity_type", kind: "status" }, { key: "risk", label: "Risk", source: "risk_level", kind: "status" }, { key: "status", label: "Status", kind: "status" }, { key: "expires", label: "Expires", source: "expires_at", kind: "date" }, { key: "created", label: "Requested", source: "created_at", kind: "date" },
+    { key: "action", label: "Action", source: "action_type", kind: "status" }, { key: "requester", label: "Requested by", source: "requested_by" }, { key: "entity", label: "Entity", source: "entity_type", kind: "status" }, { key: "risk", label: "Risk", source: "risk_level", kind: "status" }, { key: "status", label: "Status", kind: "status" }, { key: "expires", label: "Expires", source: "expires_at", kind: "date" }, { key: "created", label: "Requested", source: "created_at", kind: "date" },
   ] },
   "/admin/growth/campaigns": { table: "campaigns", select: "id,name,campaign_type,budget,spent,status,starts_at,ends_at", order: "created_at", statusColumn: "status", columns: [
     { key: "name", label: "Campaign" }, { key: "type", label: "Type", source: "campaign_type", kind: "status" }, { key: "budget", label: "Budget", kind: "money", align: "right" }, { key: "spent", label: "Spent", kind: "money", align: "right" }, { key: "status", label: "Status", kind: "status" }, { key: "starts", label: "Starts", source: "starts_at", kind: "date" },
@@ -333,16 +334,82 @@ function specFromDefinition(definition: GenericDefinition): ListSpec {
 }
 
 async function loadGeneric(definition: GenericDefinition, input: AdminListQuery): Promise<AdminWorkspaceData> {
+  const client = createAdminClient();
   const spec = specFromDefinition(definition);
   const { raw, total, all, filters } = await runList(spec, input);
+
+  const txIds = [...new Set(raw.map((row) => (typeof row.transaction_id === "string" ? row.transaction_id : "")).filter(Boolean))];
+  const adminIds = [...new Set(raw.map((row) => (typeof row.requested_by === "string" ? row.requested_by : "")).filter(Boolean))];
+
+  const [txResult, adminResult] = await Promise.all([
+    txIds.length
+      ? client.from("service_transactions").select("id, internal_reference, user_id").in("id", txIds)
+      : Promise.resolve({ data: [] as Array<{ id: string; internal_reference: string; user_id: string }> }),
+    adminIds.length
+      ? client.from("admin_users").select("id, full_name, email").in("id", adminIds)
+      : Promise.resolve({ data: [] as Array<{ id: string; full_name: string | null; email: string }> }),
+  ]);
+
+  const txMap = new Map(
+    (txResult.data ?? []).map((tx) => [tx.id, { reference: tx.internal_reference, userId: tx.user_id }]),
+  );
+  const adminMap = new Map(
+    (adminResult.data ?? []).map((admin) => [admin.id, admin.full_name?.trim() || admin.email]),
+  );
+
+  const userIds: string[] = [];
+  for (const row of raw) {
+    if (typeof row.user_id === "string" && row.user_id) userIds.push(row.user_id);
+    if (typeof row.referrer_user_id === "string" && row.referrer_user_id) userIds.push(row.referrer_user_id);
+    if (typeof row.referred_user_id === "string" && row.referred_user_id) userIds.push(row.referred_user_id);
+    if (typeof row.transaction_id === "string" && txMap.get(row.transaction_id)?.userId) {
+      userIds.push(txMap.get(row.transaction_id)!.userId);
+    }
+  }
+  const customerMap = await resolveCustomerMap(client, userIds);
+
   return {
     connected: true,
     source: definition.table,
     columns: definition.columns.map(({ key, label, align }) => ({ key, label, align })),
-    rows: raw.map((row, index) => ({
-      id: String(row.id ?? row.key ?? row.user_id ?? index),
-      cells: Object.fromEntries(definition.columns.map((column) => [column.key, renderValue(valueAt(row, column.source ?? column.key), column.kind)])),
-    })),
+    rows: raw.map((row, index) => {
+      const txInfo = typeof row.transaction_id === "string" ? txMap.get(row.transaction_id) : undefined;
+      const directUserId = typeof row.user_id === "string" ? row.user_id : txInfo?.userId;
+      const href = typeof row.transaction_id === "string"
+        ? `/admin/transactions/${row.transaction_id}`
+        : directUserId
+          ? `/admin/users/${directUserId}`
+          : undefined;
+
+      const cells = Object.fromEntries(
+        definition.columns.map((column) => {
+          const source = column.source ?? column.key;
+          if (source === "user_id" || source === "referrer_user_id" || source === "referred_user_id") {
+            const uid = valueAt(row, source);
+            const resolved = typeof uid === "string" ? customerMap.get(uid) : undefined;
+            return [column.key, resolved?.name ?? renderValue(uid, column.kind)];
+          }
+          if (column.key === "customer" && !column.source && directUserId) {
+            return [column.key, customerMap.get(directUserId)?.name ?? "Customer"];
+          }
+          if (source === "transaction_id") {
+            const txId = valueAt(row, source);
+            return [column.key, (typeof txId === "string" && txMap.get(txId)?.reference) || renderValue(txId, column.kind)];
+          }
+          if (source === "requested_by") {
+            const adminId = valueAt(row, source);
+            return [column.key, (typeof adminId === "string" && adminMap.get(adminId)) || renderValue(adminId, column.kind)];
+          }
+          return [column.key, renderValue(valueAt(row, source), column.kind)];
+        }),
+      );
+
+      return {
+        id: String(row.id ?? row.key ?? row.user_id ?? index),
+        href,
+        cells,
+      };
+    }),
     total,
     all,
     filters,
@@ -386,9 +453,10 @@ async function loadUsers(input: AdminListQuery): Promise<AdminWorkspaceData> {
   type Profile = { id: string; full_name: string | null; country_code: string | null; state: string | null; created_at: string };
   const profileRows = (profiles ?? []) as Profile[];
   const pageIds = profileRows.map((profile) => profile.id);
-  const [{ data: wallets }, { data: controls }] = await Promise.all([
+  const [{ data: wallets }, { data: controls }, customerMap] = await Promise.all([
     pageIds.length ? client.from("wallets").select("user_id,available_balance").in("user_id", pageIds) : Promise.resolve({ data: [] as Array<{ user_id: string; available_balance: number }> }),
     pageIds.length ? client.from("customer_account_controls").select("user_id,account_status,risk_level").in("user_id", pageIds) : Promise.resolve({ data: [] as Array<{ user_id: string; account_status: string; risk_level: string }> }),
+    resolveCustomerMap(client, pageIds),
   ]);
   const balances = new Map((wallets ?? []).map((row) => [row.user_id, Number(row.available_balance)]));
   const states = new Map((controls ?? []).map((row) => [row.user_id, row]));
@@ -400,21 +468,24 @@ async function loadUsers(input: AdminListQuery): Promise<AdminWorkspaceData> {
     connected: true,
     source: "profiles",
     columns: [
-      { key: "user", label: "Customer" }, { key: "id", label: "User ID" }, { key: "location", label: "Location" }, { key: "balance", label: "Wallet", align: "right" }, { key: "risk", label: "Risk" }, { key: "status", label: "Status" }, { key: "joined", label: "Joined" },
+      { key: "user", label: "Customer" }, { key: "contact", label: "Contact" }, { key: "location", label: "Location" }, { key: "balance", label: "Wallet", align: "right" }, { key: "risk", label: "Risk" }, { key: "status", label: "Status" }, { key: "joined", label: "Joined" },
     ],
-    rows: profileRows.map((profile) => ({
-      id: String(profile.id),
-      href: `/admin/users/${profile.id}`,
-      cells: {
-        user: profile.full_name || "Unnamed customer",
-        id: String(profile.id).slice(0, 8),
-        location: [profile.state, profile.country_code].filter(Boolean).join(", ") || "—",
-        balance: formatAdminMoney(balances.get(profile.id) ?? 0),
-        risk: titleCase(String(states.get(profile.id)?.risk_level ?? "low")),
-        status: titleCase(String(states.get(profile.id)?.account_status ?? "active")),
-        joined: dateFormatter.format(new Date(profile.created_at)),
-      },
-    })),
+    rows: profileRows.map((profile) => {
+      const resolved = customerMap.get(profile.id);
+      return {
+        id: String(profile.id),
+        href: `/admin/users/${profile.id}`,
+        cells: {
+          user: resolved?.name || profile.full_name || "Unnamed customer",
+          contact: resolved?.contact || String(profile.id).slice(0, 8),
+          location: [profile.state, profile.country_code].filter(Boolean).join(", ") || "—",
+          balance: formatAdminMoney(balances.get(profile.id) ?? 0),
+          risk: titleCase(String(states.get(profile.id)?.risk_level ?? "low")),
+          status: titleCase(String(states.get(profile.id)?.account_status ?? "active")),
+          joined: dateFormatter.format(new Date(profile.created_at)),
+        },
+      };
+    }),
     total: count ?? 0,
     all,
     filters: {
@@ -437,16 +508,36 @@ async function loadWallets(input: AdminListQuery): Promise<AdminWorkspaceData> {
     runList(spec, input),
     client.from("wallets").select("available_balance").limit(10000),
   ]);
+  const customerMap = await resolveCustomerMap(
+    client,
+    raw.map((row) => (typeof row.user_id === "string" ? row.user_id : null)),
+  );
   const float = (balances ?? []).reduce((sum, row) => sum + Number(row.available_balance), 0);
   return {
     connected: true,
     source: "wallets",
-    columns: [{ key: "customer", label: "Customer" }, { key: "balance", label: "Available balance", align: "right" }, { key: "currency", label: "Currency" }, { key: "updated", label: "Updated" }],
-    rows: raw.map((row) => ({
-      id: String(row.user_id),
-      href: `/admin/users/${row.user_id}`,
-      cells: { customer: String(row.user_id), balance: formatAdminMoney(Number(row.available_balance)), currency: String(row.currency ?? "NGN"), updated: dateTimeFormatter.format(new Date(String(row.updated_at))) },
-    })),
+    columns: [
+      { key: "customer", label: "Customer" },
+      { key: "contact", label: "Contact" },
+      { key: "balance", label: "Available balance", align: "right" },
+      { key: "currency", label: "Currency" },
+      { key: "updated", label: "Updated" },
+    ],
+    rows: raw.map((row) => {
+      const uid = String(row.user_id);
+      const resolved = customerMap.get(uid);
+      return {
+        id: uid,
+        href: `/admin/users/${uid}`,
+        cells: {
+          customer: resolved?.name ?? uid.slice(0, 8),
+          contact: resolved?.contact ?? "—",
+          balance: formatAdminMoney(Number(row.available_balance)),
+          currency: String(row.currency ?? "NGN"),
+          updated: dateTimeFormatter.format(new Date(String(row.updated_at))),
+        },
+      };
+    }),
     total,
     all,
     filters,
@@ -457,10 +548,11 @@ async function loadWallets(input: AdminListQuery): Promise<AdminWorkspaceData> {
 const TRANSACTION_STATUSES = ["successful", "pending", "processing", "initiated", "failed", "reversed", "refunded", "cancelled"] as const;
 
 async function loadTransactions(pathname: string, input: AdminListQuery): Promise<AdminWorkspaceData> {
+  const client = createAdminClient();
   const queue = pathname.endsWith("/failed") ? ["failed"] : pathname.endsWith("/pending") ? ["initiated", "processing", "pending"] : null;
   const spec: ListSpec = {
     table: "service_transactions",
-    select: "id,internal_reference,service_type,destination,amount,status,provider_reference,created_at",
+    select: "id,user_id,internal_reference,service_type,destination,amount,status,provider_reference,product_id,provider_id,created_at",
     order: "created_at",
     fixed: queue ? { column: "status", values: queue } : undefined,
     status: queue?.length === 1 ? undefined : { column: "status", label: "Status", known: queue ?? TRANSACTION_STATUSES },
@@ -470,15 +562,50 @@ async function loadTransactions(pathname: string, input: AdminListQuery): Promis
     dateColumn: "created_at",
   };
   const { raw, total, all, filters } = await runList(spec, input);
+  const productIds = [...new Set(raw.map((row) => (typeof row.product_id === "string" ? row.product_id : "")).filter(Boolean))];
+  const providerIds = [...new Set(raw.map((row) => (typeof row.provider_id === "string" ? row.provider_id : "")).filter(Boolean))];
+
+  const [customerMap, productsResult, providersResult] = await Promise.all([
+    resolveCustomerMap(client, raw.map((row) => (typeof row.user_id === "string" ? row.user_id : null))),
+    productIds.length ? client.from("service_products").select("id, name").in("id", productIds) : Promise.resolve({ data: [] as Array<{ id: string; name: string }> }),
+    providerIds.length ? client.from("provider_registry").select("id, name").in("id", providerIds) : Promise.resolve({ data: [] as Array<{ id: string; name: string }> }),
+  ]);
+  const productMap = new Map((productsResult.data ?? []).map((item) => [item.id, item.name]));
+  const providerMap = new Map((providersResult.data ?? []).map((item) => [item.id, item.name]));
+
   return {
     connected: true,
     source: "service_transactions",
-    columns: [{ key: "reference", label: "Reference" }, { key: "service", label: "Service" }, { key: "destination", label: "Destination" }, { key: "amount", label: "Amount", align: "right" }, { key: "status", label: "Status" }, { key: "provider", label: "Provider ref" }, { key: "created", label: "Created" }],
-    rows: raw.map((row) => ({
-      id: String(row.id),
-      href: `/admin/transactions/${row.id}`,
-      cells: { reference: String(row.internal_reference), service: titleCase(String(row.service_type)), destination: String(row.destination ?? "—"), amount: formatAdminMoney(Number(row.amount)), status: titleCase(String(row.status)), provider: String(row.provider_reference || "—"), created: dateTimeFormatter.format(new Date(String(row.created_at))) },
-    })),
+    columns: [
+      { key: "customer", label: "Customer" },
+      { key: "reference", label: "Reference" },
+      { key: "service", label: "Service" },
+      { key: "destination", label: "Destination" },
+      { key: "amount", label: "Amount", align: "right" },
+      { key: "status", label: "Status" },
+      { key: "provider", label: "Provider" },
+      { key: "created", label: "Created" },
+    ],
+    rows: raw.map((row) => {
+      const uid = typeof row.user_id === "string" ? row.user_id : "";
+      const customerName = (uid && customerMap.get(uid)?.name) || "Customer";
+      const productName = typeof row.product_id === "string" ? productMap.get(row.product_id) : undefined;
+      const providerName = typeof row.provider_id === "string" ? providerMap.get(row.provider_id) : undefined;
+      return {
+        id: String(row.id),
+        href: `/admin/transactions/${row.id}`,
+        cells: {
+          customer: customerName,
+          reference: String(row.internal_reference),
+          service: productName || titleCase(String(row.service_type)),
+          destination: String(row.destination ?? "—"),
+          amount: formatAdminMoney(Number(row.amount)),
+          status: titleCase(String(row.status)),
+          provider: providerName || String(row.provider_reference || "—"),
+          created: dateTimeFormatter.format(new Date(String(row.created_at))),
+        },
+      };
+    }),
     total,
     all,
     filters,
@@ -487,9 +614,10 @@ async function loadTransactions(pathname: string, input: AdminListQuery): Promis
 }
 
 async function loadFunding(input: AdminListQuery): Promise<AdminWorkspaceData> {
+  const client = createAdminClient();
   const spec: ListSpec = {
     table: "wallet_funding_transactions",
-    select: "id,merchant_reference,amount,provider,status,created_at",
+    select: "id,user_id,merchant_reference,amount,provider,status,created_at",
     order: "created_at",
     status: { column: "status", label: "Status", known: ["succeeded", "pending", "initializing", "review", "underpaid", "failed", "expired"] },
     facet: { column: "provider", label: "Provider" },
@@ -498,14 +626,37 @@ async function loadFunding(input: AdminListQuery): Promise<AdminWorkspaceData> {
     dateColumn: "created_at",
   };
   const { raw, total, all, filters } = await runList(spec, input);
+  const customerMap = await resolveCustomerMap(
+    client,
+    raw.map((row) => (typeof row.user_id === "string" ? row.user_id : null)),
+  );
   return {
     connected: true,
     source: "wallet_funding_transactions",
-    columns: [{ key: "reference", label: "Reference" }, { key: "provider", label: "Provider" }, { key: "amount", label: "Amount", align: "right" }, { key: "status", label: "Status" }, { key: "created", label: "Created" }],
-    rows: raw.map((row) => ({
-      id: String(row.id ?? row.merchant_reference),
-      cells: { reference: String(row.merchant_reference), provider: titleCase(String(row.provider)), amount: formatAdminMoney(Number(row.amount)), status: titleCase(String(row.status)), created: dateTimeFormatter.format(new Date(String(row.created_at))) },
-    })),
+    columns: [
+      { key: "customer", label: "Customer" },
+      { key: "reference", label: "Reference" },
+      { key: "provider", label: "Provider" },
+      { key: "amount", label: "Amount", align: "right" },
+      { key: "status", label: "Status" },
+      { key: "created", label: "Created" },
+    ],
+    rows: raw.map((row) => {
+      const uid = typeof row.user_id === "string" ? row.user_id : "";
+      const customerName = (uid && customerMap.get(uid)?.name) || "Customer";
+      return {
+        id: String(row.id ?? row.merchant_reference),
+        href: uid ? `/admin/users/${uid}` : undefined,
+        cells: {
+          customer: customerName,
+          reference: String(row.merchant_reference),
+          provider: titleCase(String(row.provider)),
+          amount: formatAdminMoney(Number(row.amount)),
+          status: titleCase(String(row.status)),
+          created: dateTimeFormatter.format(new Date(String(row.created_at))),
+        },
+      };
+    }),
     total,
     all,
     filters,
@@ -550,9 +701,11 @@ export async function searchAdminRecords(query: string): Promise<AdminSearchResu
     client.from("service_products").select("id,name,service_type,status").ilike("name", `%${needle}%`).limit(5),
     client.from("provider_registry").select("id,name,status").ilike("name", `%${needle}%`).limit(5),
   ]);
+  const profileIds = (profiles.data ?? []).map((row) => row.id);
+  const customerMap = await resolveCustomerMap(client, profileIds);
   return [
-    ...(profiles.data ?? []).map((row) => ({ id: row.id, type: "customer" as const, title: row.full_name || "Unnamed customer", detail: row.state || "Customer", href: `/admin/users?customer=${row.id}` })),
-    ...(transactions.data ?? []).map((row) => ({ id: row.id, type: "transaction" as const, title: row.internal_reference, detail: `${titleCase(row.service_type)} · ${titleCase(row.status)}`, href: `/admin/transactions?transaction=${row.id}` })),
+    ...(profiles.data ?? []).map((row) => ({ id: row.id, type: "customer" as const, title: customerMap.get(row.id)?.name || row.full_name || "Unnamed customer", detail: row.state || customerMap.get(row.id)?.contact || "Customer", href: `/admin/users/${row.id}` })),
+    ...(transactions.data ?? []).map((row) => ({ id: row.id, type: "transaction" as const, title: row.internal_reference, detail: `${titleCase(row.service_type)} · ${titleCase(row.status)}`, href: `/admin/transactions/${row.id}` })),
     ...(products.data ?? []).map((row) => ({ id: row.id, type: "product" as const, title: row.name, detail: `${titleCase(row.service_type)} · ${titleCase(row.status)}`, href: `/admin/products?product=${row.id}` })),
     ...(providers.data ?? []).map((row) => ({ id: row.id, type: "provider" as const, title: row.name, detail: titleCase(row.status), href: `/admin/products/providers?provider=${row.id}` })),
   ];

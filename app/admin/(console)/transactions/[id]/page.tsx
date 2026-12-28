@@ -78,7 +78,7 @@ export default async function TransactionDetailPage({ params }: { params: Promis
           <div>
             <dt className="text-[11px] font-medium tracking-wide text-zinc-500 uppercase">Customer</dt>
             <dd className="mt-1 text-[13.5px] font-semibold text-zinc-900">
-              <Link href={`/admin/customers/${transaction.user_id}`} className="hover:text-primary hover:underline">
+              <Link href={`/admin/users/${transaction.user_id}`} className="hover:text-primary hover:underline">
                 {profile?.full_name || "Customer"}
               </Link>
             </dd>

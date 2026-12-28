@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 720" fill="none">
+  <defs>
+    <linearGradient id="edge" x1="158" y1="174" x2="565" y2="578" gradientUnits="userSpaceOnUse"><stop stop-color="#858985"/><stop offset=".3" stop-color="#373c38"/><stop offset=".7" stop-color="#151b17"/><stop offset="1" stop-color="#525b54"/></linearGradient>
+    <linearGradient id="face" x1="185" y1="196" x2="531" y2="539" gradientUnits="userSpaceOnUse"><stop stop-color="#484e48"/><stop offset=".45" stop-color="#282e28"/><stop offset="1" stop-color="#151c17"/></linearGradient>
+    <linearGradient id="cyan" x1="280" y1="247" x2="428" y2="438" gradientUnits="userSpaceOnUse"><stop stop-color="#c0f6fc"/><stop offset=".5" stop-color="#7bdceb"/><stop offset="1" stop-color="#3295ac"/></linearGradient>
+    <filter id="shadow" x="-40%" y="-35%" width="180%" height="190%"><feDropShadow dy="26" stdDeviation="24" flood-color="#101912" flood-opacity=".2"/></filter>
+  </defs>
+  <g transform="rotate(-12 360 360)" filter="url(#shadow)">
+    <rect x="165" y="218" width="400" height="302" rx="44" fill="url(#edge)"/>
+    <path d="M201 195h318a36 36 0 0 1 36 36v72a38 38 0 0 0 0 76v72a36 36 0 0 1-36 36H201a36 36 0 0 1-36-36v-72a38 38 0 0 0 0-76v-72a36 36 0 0 1 36-36Z" fill="url(#face)" stroke="#879288" stroke-opacity=".5" stroke-width="2"/>
+    <path d="M444 222v239" stroke="#778379" stroke-opacity=".55" stroke-width="3" stroke-linecap="round" stroke-dasharray="8 13"/>
+    <path d="m285 391 98-105" stroke="#0d1b1b" stroke-opacity=".7" stroke-width="24" stroke-linecap="round"/>
+    <path d="m280 383 98-105" stroke="url(#cyan)" stroke-width="22" stroke-linecap="round"/>
+    <circle cx="283" cy="285" r="22" fill="url(#cyan)"/>
+    <circle cx="379" cy="383" r="22" fill="url(#cyan)"/>
+    <path d="M478 266h35m-35 16h23M478 405h35m-35 16h23" stroke="#707a70" stroke-width="6" stroke-linecap="round"/>
+    <path d="M207 443h93" stroke="#6ccddb" stroke-opacity=".45" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <g transform="rotate(12 553 195)" filter="url(#shadow)">
+    <rect x="496" y="139" width="103" height="103" rx="30" fill="url(#edge)"/>
+    <rect x="493" y="132" width="103" height="103" rx="30" fill="url(#face)" stroke="#74857b" stroke-opacity=".5" stroke-width="2"/>
+    <path d="m521 182 16 16 28-32" stroke="url(#cyan)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

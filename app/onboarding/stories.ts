@@ -1,4 +1,4 @@
-export type StoryVisual = "signal" | "cashback" | "services" | "home";
+export type StoryVisual = "signal" | "coupons" | "flights" | "cashback" | "services" | "home";
 
 export type StoryDefinition = {
   id: string;
@@ -16,34 +16,50 @@ export type AuthPreviewStep = "identifier" | "otp" | "profile" | "complete";
 export const stories: StoryDefinition[] = [
   {
     id: "less-spend",
-    headline: "More data.\nLess money.",
-    body: "Affordable bundles for every network, whenever you need them.",
-    artwork: "/onboarding/funda-sim-cyan.webp",
-    artworkAlt: "A sculpted black SIM card with an electric cyan signal light",
+    headline: "Cheaper Data Across Every Network",
+    body: "MTN, Airtel, Glo or 9mobile—compare bundle prices and validity, then buy the plan that gives you more for your budget.",
+    artwork: "/onboarding/funda-data-editorial.webp",
+    artworkAlt: "Two friends laughing together while sharing a phone",
     visual: "signal",
   },
   {
+    id: "coupons",
+    headline: "Pay Less With Brand Coupons",
+    body: "Search your favourite brands for promo codes, student discounts and offers. Copy a code and use it at checkout.",
+    artwork: "/onboarding/funda-coupons-editorial.webp",
+    artworkAlt: "A shopper finding a coupon on her phone with her shopping bags nearby",
+    visual: "coupons",
+  },
+  {
+    id: "flights",
+    headline: "Compare Flights In One Place",
+    body: "Coming soon: compare local and international fares across airlines. See your options together before choosing your flight.",
+    artwork: "/onboarding/funda-flights-editorial.webp",
+    artworkAlt: "Two travellers celebrating a flight choice on a phone beside their suitcase",
+    visual: "flights",
+  },
+  {
     id: "airtime",
-    headline: "Recharge.\nJust like that.",
-    body: "Top up any Nigerian line in seconds and get on with your day.",
-    artwork: "/onboarding/funda-cashback-cyan.webp",
-    artworkAlt: "A graphite recharge case releasing an electric cyan airtime token",
+    headline: "Send Airtime Across Every Network",
+    body: "Recharge MTN, Airtel, Glo and 9mobile from one balance. Top up your own line or send airtime to someone else.",
+    artwork: "/onboarding/funda-airtime-editorial.webp",
+    artworkAlt: "A man enjoying a lively phone call",
     visual: "cashback",
   },
   {
     id: "electricity",
-    headline: "Lights on.\nStress off.",
-    body: "Pay your electricity bill from anywhere—no queues, no fuss.",
-    artwork: "/onboarding/funda-services-cyan.webp",
-    artworkAlt: "Connected electricity symbols orbiting a central payment hub",
+    headline: "Electricity Tokens Without The Trip",
+    body: "Buy prepaid meter tokens or pay a postpaid bill online. Your electricity payments, handled from the wallet you already use.",
+    artwork: "/onboarding/funda-electricity-editorial.webp",
+    artworkAlt: "A woman paying for electricity on her phone beside a meter",
     visual: "services",
   },
   {
-    id: "better-value",
-    headline: "Why pay\nmore?",
-    body: "Do more for less with better prices across your everyday bills.",
-    artwork: "/onboarding/funda-home-cyan.webp",
-    artworkAlt: "A calm Funda payment interface surrounded by everyday utilities",
+    id: "tv",
+    headline: "Every TV Renewal, One Wallet",
+    body: "Choose your DStv, GOtv or StarTimes package and pay from your Funda balance. One place to handle every renewal.",
+    artwork: "/onboarding/funda-tv-editorial.webp",
+    artworkAlt: "A couple relaxing and laughing together with a phone and TV remote",
     visual: "home",
   },
 ];

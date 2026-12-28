@@ -1,0 +1,60 @@
+{
+  "generator": "built-in image_gen",
+  "promptFile": "output/imagegen/funda-final-prompts.md",
+  "assets": [
+    {
+      "id": "data",
+      "original": "output/imagegen/funda-data-editorial.png",
+      "asset": "public/onboarding/funda-data-editorial.webp",
+      "width": 1254,
+      "height": 1254,
+      "transparent": true,
+      "bytes": 229282
+    },
+    {
+      "id": "coupons",
+      "original": "output/imagegen/funda-coupons-editorial.png",
+      "asset": "public/onboarding/funda-coupons-editorial.webp",
+      "width": 1254,
+      "height": 1254,
+      "transparent": true,
+      "bytes": 139482
+    },
+    {
+      "id": "flights",
+      "original": "output/imagegen/funda-flights-editorial.png",
+      "asset": "public/onboarding/funda-flights-editorial.webp",
+      "width": 1254,
+      "height": 1254,
+      "transparent": true,
+      "bytes": 218966
+    },
+    {
+      "id": "airtime",
+      "original": "output/imagegen/funda-airtime-editorial.png",
+      "asset": "public/onboarding/funda-airtime-editorial.webp",
+      "width": 1254,
+      "height": 1254,
+      "transparent": true,
+      "bytes": 172388
+    },
+    {
+      "id": "electricity",
+      "original": "output/imagegen/funda-electricity-editorial.png",
+      "asset": "public/onboarding/funda-electricity-editorial.webp",
+      "width": 1254,
+      "height": 1254,
+      "transparent": true,
+      "bytes": 143226
+    },
+    {
+      "id": "tv",
+      "original": "output/imagegen/funda-tv-editorial.png",
+      "asset": "public/onboarding/funda-tv-editorial.webp",
+      "width": 1254,
+      "height": 1254,
+      "transparent": true,
+      "bytes": 190424
+    }
+  ]
+}

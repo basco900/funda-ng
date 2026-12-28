@@ -52,7 +52,7 @@ type TransactionRow = {
     discoName?: string;
   } | null;
   created_at: string;
-  user?: { id: string; phone?: string | null; email?: string | null } | null;
+  user?: { id: string; name?: string | null; phone?: string | null; email?: string | null } | null;
 };
 
 const GATEWAY_OPTIONS = [
@@ -376,7 +376,7 @@ export default function ElectricityWorkspace({
                     <td>
                       <div className={styles.cellTitle}>
                         <strong>{tx.destination}</strong>
-                        <small>{tx.metadata?.customerName || "Customer"} · {tx.internal_reference}</small>
+                        <small>{tx.metadata?.customerName || tx.user?.name || "Customer"} · {tx.internal_reference}</small>
                       </div>
                     </td>
                     <td>

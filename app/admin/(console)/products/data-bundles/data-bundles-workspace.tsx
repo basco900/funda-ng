@@ -986,7 +986,7 @@ export default function DataBundlesWorkspace({
                 <tr>
                   <th>Bundle</th>
                   <th>Routing & Fallback</th>
-                  <th>Pricing & Cashback</th>
+                  <th data-align="right">Pricing & Cashback</th>
                   <th>Health</th>
                   <th>Status</th>
                   <th data-align="right">Action</th>
@@ -1026,7 +1026,7 @@ export default function DataBundlesWorkspace({
                             </small>
                           </div>
                         </td>
-                        <td>
+                        <td data-align="right">
                           <div className={styles.cellValue}>
                             <strong>{money.format(bundle.selling_price)}</strong>
                             <small className="font-mono">
@@ -1234,10 +1234,11 @@ export default function DataBundlesWorkspace({
                     const cbAmt = Number(raw.cashback_amount ?? 0);
                     const marginAmt = Number(raw.gross_margin ?? amount - costAmt - cbAmt);
                     const meta = (raw.metadata ?? {}) as Record<string, unknown>;
-                    const userRel = pickOne(raw.user as { id?: string; phone?: string; email?: string } | null);
+                    const userRel = pickOne(raw.user as { id?: string; name?: string | null; phone?: string | null; email?: string | null } | null);
                     const providerRel = pickOne(raw.provider as { name?: string } | null);
                     const when = new Date(String(raw.created_at));
                     const isFinal = ["successful", "refunded", "reversed", "cancelled"].includes(status);
+                    const customerLabel = userRel?.name || userRel?.email || userRel?.phone || "Customer";
 
                     return (
                       <tr key={txId}>
@@ -1251,7 +1252,13 @@ export default function DataBundlesWorkspace({
                         </td>
                         <td>
                           <div className={styles.cellTitle}>
-                            <strong>{userRel?.email || userRel?.phone || "Customer"}</strong>
+                            {userRel?.id ? (
+                              <Link href={`/admin/users/${userRel.id}`} className="font-semibold text-zinc-900 hover:text-primary hover:underline">
+                                {customerLabel}
+                              </Link>
+                            ) : (
+                              <strong>{customerLabel}</strong>
+                            )}
                             <small className="font-mono">
                               {when.toLocaleDateString("en-NG", { day: "numeric", month: "short" })} ·{" "}
                               {when.toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit" })}
@@ -1327,17 +1334,19 @@ export default function DataBundlesWorkspace({
                 const destination = String(raw.destination || "—");
                 const amount = Number(raw.amount ?? 0);
                 const meta = (raw.metadata ?? {}) as Record<string, unknown>;
+                const userRel = pickOne(raw.user as { id?: string; name?: string | null; phone?: string | null; email?: string | null } | null);
+                const customerLabel = userRel?.name || userRel?.email || userRel?.phone || "Customer";
                 const isFinal = ["successful", "refunded", "reversed", "cancelled"].includes(status);
 
                 return (
                   <div key={txId} className="flex items-center justify-between gap-3 p-4">
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-2">
-                        <strong className="font-mono text-[13.5px] font-semibold text-zinc-900">{destination}</strong>
+                        <strong className="truncate text-[13.5px] font-semibold text-zinc-900">{customerLabel}</strong>
                         <StatusBadge value={status} size="sm" />
                       </div>
                       <p className="truncate font-mono text-[11.5px] text-zinc-500">
-                        {String(meta.productName || "Data Bundle")} · {money.format(amount)}
+                        {destination} · {String(meta.productName || "Data Bundle")} · {money.format(amount)}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">

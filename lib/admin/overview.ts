@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createAdminClient } from "../supabase/admin";
+import { resolveCustomerMap } from "./customer-directory";
 
 export const OVERVIEW_PERIODS = [1, 7, 14, 30, 90] as const;
 export const OVERVIEW_METRICS = ["deposits", "orders", "margin"] as const;
@@ -44,11 +45,13 @@ export type AdminOverview = {
   chart: Array<{ label: string; value: number; count: number }>;
   recent: Array<{
     id: string;
+    userId?: string;
     reference: string;
     amount: number;
     status: string;
     provider: string;
     customer: string;
+    contact?: string | null;
     createdAt: string;
   }>;
   alerts: Array<{ tone: "critical" | "warning" | "info"; title: string; detail: string; href: string }>;
@@ -216,10 +219,7 @@ export async function loadAdminOverview(
     const serviceRows = serviceResult.error ? [] : (serviceResult.data ?? []);
     const recentRows = recentResult.data ?? [];
     const userIds = [...new Set(recentRows.map((row) => row.user_id).filter(Boolean))];
-    const { data: profileRows } = userIds.length
-      ? await admin.from("profiles").select("id, full_name").in("id", userIds)
-      : { data: [] as Array<{ id: string; full_name: string }> };
-    const profileNames = new Map((profileRows ?? []).map((profile) => [profile.id, profile.full_name]));
+    const customerMap = await resolveCustomerMap(admin, userIds);
 
     const statuses: Record<string, number> = {
       succeeded: 0,
@@ -323,15 +323,20 @@ export async function loadAdminOverview(
       },
       statuses,
       chart: defaultChart,
-      recent: recentRows.map((row) => ({
-        id: row.id,
-        reference: row.merchant_reference,
-        amount: Number(row.amount),
-        status: row.status,
-        provider: row.provider,
-        customer: profileNames.get(row.user_id) || `User ${String(row.user_id).slice(0, 8)}`,
-        createdAt: row.created_at,
-      })),
+      recent: recentRows.map((row) => {
+        const resolved = row.user_id ? customerMap.get(row.user_id) : undefined;
+        return {
+          id: row.id,
+          userId: row.user_id ?? undefined,
+          reference: row.merchant_reference,
+          amount: Number(row.amount),
+          status: row.status,
+          provider: row.provider,
+          customer: resolved?.name || `User ${String(row.user_id).slice(0, 8)}`,
+          contact: resolved?.contact ?? null,
+          createdAt: row.created_at,
+        };
+      }),
       alerts,
     };
   } catch {
