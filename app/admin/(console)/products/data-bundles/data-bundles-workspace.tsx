@@ -399,10 +399,6 @@ export default function DataBundlesWorkspace({
               {syncing ? "Syncing…" : "Sync providers"}
             </button>
             <ExportAction source="service_products" />
-            <button type="button" className={button.primary} onClick={() => setStudioOpen(true)}>
-              <AdminIcon name="plus" />
-              Add bundle
-            </button>
           </>
         }
       />
@@ -505,7 +501,6 @@ export default function DataBundlesWorkspace({
             <div className={styles.directoryTop}>
               <div className={styles.directoryTitle}>
                 <h2>Bundle directory</h2>
-                <span className={styles.countPill}>{visibleBundles.length}</span>
               </div>
               <div className={styles.directoryTools}>
                 <label className={styles.directorySearch}>
@@ -530,14 +525,9 @@ export default function DataBundlesWorkspace({
                   allLabel="All statuses"
                   width={150}
                 />
-                <button
-                  type="button"
-                  className={button.soft}
-                  disabled={checkingHealth}
-                  onClick={runHealthCheck}
-                >
-                  <AdminIcon name="health" className={cn(checkingHealth && "animate-pulse")} />
-                  {checkingHealth ? "Checking…" : "Run health check"}
+                <button type="button" className={cn(button.primary, "max-sm:w-full")} onClick={() => setStudioOpen(true)}>
+                  <AdminIcon name="plus" />
+                  Add bundle
                 </button>
               </div>
             </div>
@@ -799,7 +789,6 @@ export default function DataBundlesWorkspace({
             <div className={styles.directoryTop}>
               <div className={styles.directoryTitle}>
                 <h2>Data orders</h2>
-                <span className={styles.countPill}>{recentPurchases.length}</span>
               </div>
               <ExportAction source="service_transactions" />
             </div>
