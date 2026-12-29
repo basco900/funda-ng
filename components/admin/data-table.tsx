@@ -28,10 +28,9 @@ export function DataTable({ columns, rows, empty, minWidth = 760 }: { columns: D
                 key={column.key}
                 scope="col"
                 className={cn(
-                  "px-3 py-3 text-left text-[12.5px] font-semibold whitespace-nowrap text-zinc-600",
-                  index === 0 && "pl-5",
-                  index === columns.length - 1 && !linked && "pr-5",
-                  column.align === "right" && "text-right",
+                  "px-4 py-3 text-left text-[12.5px] font-semibold whitespace-nowrap text-zinc-600",
+                  index === 0 && "pl-6",
+                  index === columns.length - 1 && !linked && "pr-6",
                 )}
               >
                 {column.label}
@@ -68,10 +67,10 @@ export function DataTable({ columns, rows, empty, minWidth = 760 }: { columns: D
                     <td
                       key={column.key}
                       className={cn(
-                        "px-3 py-3 text-[12.5px] whitespace-nowrap text-zinc-600 tabular-nums",
-                        index === 0 && "pl-5",
-                        index === columns.length - 1 && !linked && "pr-5",
-                        column.align === "right" && "text-right font-medium text-zinc-800",
+                        "px-4 py-3 text-left text-[12.5px] whitespace-nowrap text-zinc-600 tabular-nums",
+                        index === 0 && "pl-6",
+                        index === columns.length - 1 && !linked && "pr-6",
+                        column.align === "right" && "font-medium text-zinc-800",
                         (value === "—" || value === null || value === undefined) && "text-zinc-300",
                       )}
                     >

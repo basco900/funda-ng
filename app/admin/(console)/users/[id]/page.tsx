@@ -72,9 +72,9 @@ export default async function CustomerDetailPage({ params, searchParams }: { par
                 title={item.internal_reference}
                 detail={`${item.service_type.replaceAll("_", " ")} · ${dateTime(item.created_at)}`}
                 trailing={
-                  <div className="flex shrink-0 items-center gap-3">
-                    <span className="hidden w-[96px] text-right text-[13.5px] font-semibold text-zinc-900 tabular-nums sm:block">{money(Number(item.amount))}</span>
-                    <div className="flex justify-end sm:w-[104px]">
+                  <div className="flex shrink-0 items-center gap-5">
+                    <span className="hidden w-[96px] text-left text-[13.5px] font-semibold text-zinc-900 tabular-nums sm:block">{money(Number(item.amount))}</span>
+                    <div className="flex justify-start sm:w-[104px]">
                       <StatusBadge value={item.status} size="sm" />
                     </div>
                   </div>
@@ -137,21 +137,23 @@ function List({ children, empty }: { children: ReactNode[]; empty: string }) {
 function Row({ href, icon, title, detail, trailing }: { href?: string; icon: string; title: string; detail: string; trailing?: ReactNode }) {
   const body = (
     <>
-      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-a-primary-soft text-primary">
-        <AdminIcon name={icon} className="size-4" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[14px] font-semibold text-zinc-800 group-hover:text-primary">{title}</span>
-        <span className="mt-0.5 block truncate text-[12px] text-zinc-500 capitalize">{detail}</span>
-      </span>
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-a-primary-soft text-primary">
+          <AdminIcon name={icon} className="size-4" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[14px] font-semibold text-zinc-800 group-hover:text-primary">{title}</span>
+          <span className="mt-0.5 block truncate text-[12px] text-zinc-500 capitalize">{detail}</span>
+        </span>
+      </div>
       {trailing}
     </>
   );
   return href ? (
-    <Link href={href} className="group flex items-center gap-3 py-3">
+    <Link href={href} className="group flex items-center gap-4 py-3 sm:gap-7">
       {body}
     </Link>
   ) : (
-    <div className="flex items-center gap-3 py-3">{body}</div>
+    <div className="flex items-center gap-4 py-3 sm:gap-7">{body}</div>
   );
 }

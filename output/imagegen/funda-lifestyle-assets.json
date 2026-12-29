@@ -1,0 +1,60 @@
+{
+  "generator": "built-in image_gen",
+  "promptFile": "output/imagegen/funda-lifestyle-prompts.md",
+  "assets": [
+    {
+      "id": "data",
+      "original": "output/imagegen/funda-data-lifestyle.png",
+      "asset": "public/onboarding/funda-data-lifestyle.webp",
+      "width": 1254,
+      "height": 1254,
+      "transparent": true,
+      "bytes": 409392
+    },
+    {
+      "id": "coupons",
+      "original": "output/imagegen/funda-coupons-lifestyle.png",
+      "asset": "public/onboarding/funda-coupons-lifestyle.webp",
+      "width": 1254,
+      "height": 1254,
+      "transparent": true,
+      "bytes": 126162
+    },
+    {
+      "id": "flights",
+      "original": "output/imagegen/funda-flights-lifestyle.png",
+      "asset": "public/onboarding/funda-flights-lifestyle.webp",
+      "width": 1254,
+      "height": 1254,
+      "transparent": true,
+      "bytes": 389658
+    },
+    {
+      "id": "airtime",
+      "original": "output/imagegen/funda-airtime-lifestyle.png",
+      "asset": "public/onboarding/funda-airtime-lifestyle.webp",
+      "width": 1254,
+      "height": 1254,
+      "transparent": true,
+      "bytes": 111964
+    },
+    {
+      "id": "electricity",
+      "original": "output/imagegen/funda-electricity-lifestyle.png",
+      "asset": "public/onboarding/funda-electricity-lifestyle.webp",
+      "width": 1254,
+      "height": 1254,
+      "transparent": true,
+      "bytes": 220452
+    },
+    {
+      "id": "tv",
+      "original": "output/imagegen/funda-tv-lifestyle.png",
+      "asset": "public/onboarding/funda-tv-lifestyle.webp",
+      "width": 1254,
+      "height": 1254,
+      "transparent": true,
+      "bytes": 272960
+    }
+  ]
+}

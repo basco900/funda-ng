@@ -11,7 +11,9 @@
     "typecheck": "tsc --noEmit",
     "test:unit": "node --conditions=react-server --test tests/unit/*.test.mjs",
     "test:recharge-ui": "playwright test --config=playwright.recharge.config.ts",
-    "test:e2e": "npm run build && playwright test"
+    "test:e2e": "npm run build && playwright test",
+    "db:query": "node --env-file=.env scripts/db-query.mjs",
+    "tunnel": "node --env-file=.env scripts/tunnel.mjs"
   },
   "dependencies": {
     "@bachs/js": "^0.2.0",

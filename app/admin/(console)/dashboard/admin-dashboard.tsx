@@ -342,31 +342,33 @@ export default function AdminDashboard({ admin, overview, activity }: { admin: A
                     return (
                       <div
                         key={row.id}
-                        className="grid grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-x-3 py-3 sm:grid-cols-[36px_minmax(0,1fr)_104px_108px]"
+                        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 py-3 sm:grid-cols-[minmax(0,1fr)_104px_108px] sm:gap-x-7"
                       >
-                        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-a-primary-soft text-[12px] font-semibold text-primary">
-                          {initials(row.customer)}
-                        </span>
-                        <span className="min-w-0">
-                          {row.userId ? (
-                            <Link
-                              href={`/admin/users/${row.userId}`}
-                              className="block truncate text-[14px] font-semibold text-zinc-800 transition-colors hover:text-primary"
-                            >
-                              {row.customer}
-                            </Link>
-                          ) : (
-                            <span className="block truncate text-[14px] font-semibold text-zinc-800">{row.customer}</span>
-                          )}
-                          <span className="mt-0.5 block truncate text-[12px] text-zinc-500">
-                            {showContact ? `${row.contact} · ` : ""}
-                            {row.reference} · {timeAgo(row.createdAt)}
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-a-primary-soft text-[12px] font-semibold text-primary">
+                            {initials(row.customer)}
                           </span>
-                        </span>
-                        <span className="hidden text-right text-[13.5px] font-semibold whitespace-nowrap text-zinc-900 tabular-nums sm:block">
+                          <span className="min-w-0">
+                            {row.userId ? (
+                              <Link
+                                href={`/admin/users/${row.userId}`}
+                                className="block truncate text-[14px] font-semibold text-zinc-800 transition-colors hover:text-primary"
+                              >
+                                {row.customer}
+                              </Link>
+                            ) : (
+                              <span className="block truncate text-[14px] font-semibold text-zinc-800">{row.customer}</span>
+                            )}
+                            <span className="mt-0.5 block truncate text-[12px] text-zinc-500">
+                              {showContact ? `${row.contact} · ` : ""}
+                              {row.reference} · {timeAgo(row.createdAt)}
+                            </span>
+                          </span>
+                        </div>
+                        <span className="hidden text-left text-[13.5px] font-semibold whitespace-nowrap text-zinc-900 tabular-nums sm:block">
                           {money(row.amount)}
                         </span>
-                        <span className="hidden justify-end sm:flex">
+                        <span className="hidden justify-start sm:flex">
                           <StatusBadge value={row.status} size="sm" />
                         </span>
                         <div className="flex shrink-0 flex-col items-end gap-1 sm:hidden">
