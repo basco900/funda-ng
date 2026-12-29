@@ -30,6 +30,7 @@ import type {
 } from "./stories";
 import { ContentSheetView, type SheetType } from "./content-sheets";
 import AuthPanel from "../auth/auth-panel";
+import { useSupportChat } from "../../components/chat/chat-widget";
 import { useTheme } from "../../lib/theme";
 import styles from "./funda-experience.module.css";
 
@@ -126,6 +127,7 @@ function FloatingGlassDock({ onNavigate }: { onNavigate: (target: SheetType) => 
 
 export default function FundaExperience({ stories }: FundaExperienceProps) {
   const pathname = usePathname();
+  const chat = useSupportChat();
   const reducedMotion = useReducedMotion();
   const { resolved: resolvedTheme, setTheme, toggleTheme } = useTheme();
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -178,18 +180,18 @@ export default function FundaExperience({ stories }: FundaExperienceProps) {
 
   // Clean 6s auto-advance timer (smooth fill is driven by CSS animation, 0 render overhead)
   useEffect(() => {
-    if (reducedMotion || authMode || activeSheet || menuOpen || isPaused || stories.length < 2) return;
+    if (reducedMotion || authMode || activeSheet || menuOpen || chat.isOpen || isPaused || stories.length < 2) return;
 
     const timer = window.setTimeout(() => {
       setCurrentIndex((idx) => (idx + 1) % stories.length);
     }, AUTOPLAY_DELAY);
 
     return () => window.clearTimeout(timer);
-  }, [authMode, activeSheet, menuOpen, isPaused, reducedMotion, stories.length, currentIndex]);
+  }, [authMode, activeSheet, menuOpen, chat.isOpen, isPaused, reducedMotion, stories.length, currentIndex]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (authMode || activeSheet || menuOpen) return;
+      if (authMode || activeSheet || menuOpen || chat.isOpen) return;
       if (event.key === "ArrowRight" || event.key === "PageDown") moveBy(1);
       if (event.key === "ArrowLeft" || event.key === "PageUp") moveBy(-1);
       if (event.key === "Home") moveTo(0);
@@ -198,7 +200,7 @@ export default function FundaExperience({ stories }: FundaExperienceProps) {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [authMode, activeSheet, menuOpen, moveBy, moveTo, stories.length]);
+  }, [authMode, activeSheet, menuOpen, chat.isOpen, moveBy, moveTo, stories.length]);
 
   const onWheel = (event: React.WheelEvent) => {
     if (authMode || activeSheet || menuOpen || wheelLocked.current) return;
@@ -275,10 +277,11 @@ export default function FundaExperience({ stories }: FundaExperienceProps) {
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
       data-auth-open={Boolean(authMode)}
+      data-chat-in-header
     >
       <section
         className={styles.storyPanel}
-        data-paused={isPaused || Boolean(menuOpen) || Boolean(authMode) || Boolean(activeSheet)}
+        data-paused={isPaused || chat.isOpen || Boolean(menuOpen) || Boolean(authMode) || Boolean(activeSheet)}
         aria-label="Funda introduction"
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
@@ -294,6 +297,20 @@ export default function FundaExperience({ stories }: FundaExperienceProps) {
           </Link>
           
           <div className={styles.headerActions}>
+            <button
+              type="button"
+              className={`${styles.themeToggleButton} ${styles.chatButton}`}
+              onClick={chat.toggle}
+              aria-label={chat.isOpen ? "Minimize Funda live support chat" : "Open Funda live support chat"}
+              aria-expanded={chat.isOpen}
+              aria-controls={chat.isOpen ? "funda-support-panel" : undefined}
+              aria-haspopup="dialog"
+            >
+              <ContactChatIcon size={19} />
+              {!chat.isOpen && chat.unreadCount > 0 && (
+                <span className={styles.chatBadge}>{chat.unreadCount > 99 ? "99+" : chat.unreadCount}</span>
+              )}
+            </button>
             <button
               type="button"
               className={styles.themeToggleButton}

@@ -78,6 +78,7 @@ const MODE_OPTIONS = [
 
 const PROVIDER_OPTIONS = [
   { value: "maskawasub", label: "Maskawasub" },
+  { value: "absvendor", label: "ABS Vendor" },
   { value: "smeplug", label: "SMEPlug" },
   { value: "vtpass", label: "VTPass" },
   { value: "pairgate", label: "PairGate" },

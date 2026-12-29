@@ -1,34 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { resolveElectricityConfig, normalizeDiscoCode } from "@/lib/services/routing";
+import { ProviderRequestError } from "@/lib/test-engine/utils";
+import { verifyCustomer } from "@/lib/test-engine/verify-customer";
 
 export const runtime = "nodejs";
-
-const VTPASS_DISCO_SLUGS: Record<string, string> = {
-  ikedc: "ikeja-electric",
-  ikeja: "ikeja-electric",
-  ekedc: "eko-electric",
-  eko: "eko-electric",
-  aedc: "abuja-electric",
-  abuja: "abuja-electric",
-  ibedc: "ibadan-electric",
-  ibadan: "ibadan-electric",
-  kedco: "kano-electric",
-  kano: "kano-electric",
-  jed: "jos-electric",
-  jos: "jos-electric",
-  eedc: "enugu-electric",
-  enugu: "enugu-electric",
-  phed: "portharcourt-electric",
-  portharcourt: "portharcourt-electric",
-  kaedco: "kaduna-electric",
-  kaduna: "kaduna-electric",
-  yedc: "yola-electric",
-  yola: "yola-electric",
-  bedc: "benin-electric",
-  benin: "benin-electric",
-  aple: "aba-electric",
-  aba: "aba-electric",
-};
 
 export async function POST(request: Request) {
   try {
@@ -62,69 +37,12 @@ export async function POST(request: Request) {
       }, { status: 400 });
     }
 
-    // Try VTPass live merchant verification if configured
-    const apiKey = process.env.VTPASS_API_KEY;
-    const publicKey = process.env.VTPASS_PUBLIC_KEY;
-    const secretKey = process.env.VTPASS_SECRET_KEY;
-    const isLive = process.env.VTPASS_ENV === "live";
-
-    if (apiKey && (secretKey || publicKey) && VTPASS_DISCO_SLUGS[discoCode]) {
-      try {
-        const baseUrl = isLive ? "https://vtpass.com/api" : "https://sandbox.vtpass.com/api";
-        const res = await fetch(`${baseUrl}/merchant-verify`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "api-key": apiKey,
-            ...(secretKey ? { "secret-key": secretKey } : {}),
-            ...(publicKey ? { "public-key": publicKey } : {}),
-          },
-          body: JSON.stringify({
-            billersCode: meterNumber,
-            serviceID: VTPASS_DISCO_SLUGS[discoCode],
-            type: meterType,
-          }),
-          cache: "no-store",
-          signal: AbortSignal.timeout(15_000),
-        });
-
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data?.code === "000" && data?.content) {
-          const content = data.content;
-          const customerName = content.Customer_Name || content.customer_name || content.name;
-          if (customerName) {
-            return Response.json({
-              valid: true,
-              meterNumber,
-              disco: config.discoCode,
-              discoName: config.discoName,
-              meterType,
-              customerName: String(customerName).trim().toUpperCase(),
-              customerAddress: content.Address || content.address || "Verified Service Address",
-              customerArrears: content.Customer_Arrears ? Number(content.Customer_Arrears) : 0,
-              minAmount: config.minPurchaseAmount,
-              maxAmount: config.maxPurchaseAmount,
-              cashbackPercentage: config.cashbackPercentage,
-            });
-          }
-        }
-      } catch (err) {
-        console.warn("VTPass meter verification network check failed, using fallback:", err);
-      }
-    }
-
-    // Realistic smart verification fallback for development & staging
-    const discoShort = config.discoName.split(" ")[0].toUpperCase();
-    const lastFour = meterNumber.slice(-4);
-    const mockNames = [
-      "OLUWASEUN ADEBAYO",
-      "CHUKWUDI EMMANUEL OBI",
-      "IBRAHIM MUSA DANLADI",
-      "FATIMA BELLO SULEIMAN",
-      "BLESSING NGOZI OKAFOR",
-    ];
-    const nameIndex = parseInt(lastFour, 10) % mockNames.length;
-    const verifiedName = mockNames[isNaN(nameIndex) ? 0 : nameIndex];
+    const customer = await verifyCustomer({
+      service: "electricity",
+      provider: config.discoCode,
+      number: meterNumber,
+      type: meterType,
+    });
 
     return Response.json({
       valid: true,
@@ -132,14 +50,17 @@ export async function POST(request: Request) {
       disco: config.discoCode,
       discoName: config.discoName,
       meterType,
-      customerName: verifiedName,
-      customerAddress: `Plot ${parseInt(lastFour.slice(0, 2), 10) || 12}, ${discoShort} District Distribution Grid`,
-      customerArrears: 0,
+      customerName: customer.name,
+      customerAddress: customer.address,
+      customerArrears: customer.arrears ?? 0,
       minAmount: config.minPurchaseAmount,
       maxAmount: config.maxPurchaseAmount,
       cashbackPercentage: config.cashbackPercentage,
     });
   } catch (error) {
+    if (error instanceof ProviderRequestError) {
+      return Response.json({ valid: false, error: error.message }, { status: error.definitive ? 422 : 503 });
+    }
     return Response.json(
       { error: error instanceof Error ? error.message : "Unable to verify meter number." },
       { status: 500 },

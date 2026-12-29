@@ -1505,11 +1505,9 @@ export default function DashboardClient({
     useState<string>("");
   const [electricityAmount, setElectricityAmount] = useState<string>("2000");
   const [verifiedCustomer, setVerifiedCustomer] = useState<{
-    valid: boolean;
+    key: string;
     customerName?: string;
     customerAddress?: string;
-    meterNumber?: string;
-    message?: string;
   } | null>(null);
   const [isVerifyingMeter, setIsVerifyingMeter] = useState(false);
   const [meterVerificationError, setMeterVerificationError] = useState<
@@ -1539,7 +1537,7 @@ export default function DashboardClient({
     string | null
   >(null);
   const [verifiedSmartcard, setVerifiedSmartcard] = useState<{
-    valid: boolean;
+    key: string;
     customerName?: string;
     customerNumber?: string;
     currentBouquet?: string;
@@ -1563,7 +1561,7 @@ export default function DashboardClient({
   const [eduProfileVerificationError, setEduProfileVerificationError] =
     useState<string | null>(null);
   const [verifiedEduCandidate, setVerifiedEduCandidate] = useState<{
-    valid: boolean;
+    key: string;
     candidateName?: string;
     profileCode?: string;
     examType?: string;
@@ -1820,6 +1818,14 @@ export default function DashboardClient({
     }
   };
 
+  // A verified name only counts for the exact details it was looked up with.
+  const meterKey = [electricityDisco, electricityMeterType, electricityMeterNumber.trim()].join(":");
+  const smartcardKey = [tvOperator, tvSmartcard.trim()].join(":");
+  const eduProfileKey = [eduPackageCode, eduProfileCode.trim()].join(":");
+  const meterOwner = verifiedCustomer?.key === meterKey ? verifiedCustomer : null;
+  const smartcardOwner = verifiedSmartcard?.key === smartcardKey ? verifiedSmartcard : null;
+  const eduCandidate = verifiedEduCandidate?.key === eduProfileKey ? verifiedEduCandidate : null;
+
   const handleVerifyMeter = async () => {
     const cleanMeter = electricityMeterNumber.trim().replace(/\D/g, "");
     if (cleanMeter.length < 6) {
@@ -1848,10 +1854,9 @@ export default function DashboardClient({
         );
       } else {
         setVerifiedCustomer({
-          valid: true,
+          key: meterKey,
           customerName: data.customerName,
           customerAddress: data.customerAddress,
-          meterNumber: cleanMeter,
         });
       }
     } catch {
@@ -1947,7 +1952,7 @@ export default function DashboardClient({
         );
         setVerifiedSmartcard(null);
       } else {
-        setVerifiedSmartcard(data);
+        setVerifiedSmartcard({ ...data, key: smartcardKey });
         setSmartcardVerificationError(null);
       }
     } catch {
@@ -2007,7 +2012,7 @@ export default function DashboardClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           profileCode: code,
-          examType: eduPackageCode.includes("direct-entry") ? "de" : "utme",
+          examType: eduPackageCode === "jamb-de" ? "de" : "utme",
         }),
       });
       const data = await res.json();
@@ -2019,7 +2024,7 @@ export default function DashboardClient({
         );
         setVerifiedEduCandidate(null);
       } else {
-        setVerifiedEduCandidate(data);
+        setVerifiedEduCandidate({ ...data, key: eduProfileKey });
         if (data.candidateName) {
           setEduCandidateName(data.candidateName);
         }
@@ -2665,6 +2670,10 @@ export default function DashboardClient({
           );
           return;
         }
+        if (!meterOwner) {
+          await handleVerifyMeter();
+          return;
+        }
       }
       if (showQuickServiceModal.id === "tv") {
         const cleanCard = tvSmartcard.trim().replace(/[^0-9A-Za-z]/g, "");
@@ -2674,6 +2683,10 @@ export default function DashboardClient({
         }
         if (!tvPackageCode) {
           setServiceError("Select a bouquet package to subscribe.");
+          return;
+        }
+        if (tvOperator !== "showmax" && !smartcardOwner) {
+          await handleVerifySmartcard();
           return;
         }
       }
@@ -2700,6 +2713,10 @@ export default function DashboardClient({
         }
         if (eduQuantity < 1 || eduQuantity > 20) {
           setServiceError("Quantity must be between 1 and 20.");
+          return;
+        }
+        if (selectedEduConfig?.requiresProfileCode && !eduCandidate) {
+          await handleVerifyEduProfile();
           return;
         }
       }
@@ -2759,9 +2776,8 @@ export default function DashboardClient({
                   meterNumber: destination,
                   meterType: electricityMeterType,
                   amount: Number(electricityAmount),
-                  customerName: verifiedCustomer?.customerName || undefined,
-                  customerAddress:
-                    verifiedCustomer?.customerAddress || undefined,
+                  customerName: meterOwner?.customerName,
+                  customerAddress: meterOwner?.customerAddress,
                   couponCode: appliedCoupon?.code || undefined,
                   idempotencyKey,
                 }
@@ -2772,7 +2788,7 @@ export default function DashboardClient({
                     smartcardNumber: destination,
                     packageCode: tvPackageCode,
                     subscriptionType: tvSubscriptionType,
-                    customerName: verifiedSmartcard?.customerName || undefined,
+                    customerName: smartcardOwner?.customerName,
                     couponCode: appliedCoupon?.code || undefined,
                     idempotencyKey,
                   }
@@ -2787,8 +2803,8 @@ export default function DashboardClient({
                         eduCandidateEmail.trim() || user.email || undefined,
                       profileCode: eduProfileCode.trim() || undefined,
                       candidateName:
+                        eduCandidate?.candidateName ||
                         eduCandidateName.trim() ||
-                        verifiedEduCandidate?.candidateName ||
                         undefined,
                       couponCode: appliedCoupon?.code || undefined,
                       idempotencyKey,
@@ -4585,7 +4601,7 @@ export default function DashboardClient({
                         style={{
                           fontSize: "12px",
                           fontWeight: 600,
-                          color: "#475569",
+                          color: "var(--text-primary)",
                         }}
                       >
                         {electricityMeterType === "prepaid"
@@ -4641,16 +4657,16 @@ export default function DashboardClient({
                   </div>
 
                   {/* Verified Customer Card */}
-                  {verifiedCustomer && (
+                  {meterOwner && (
                     <div className={styles.meterVerifyCard}>
                       <div className={styles.meterVerifyIcon}>✓</div>
                       <div className={styles.meterVerifyInfo}>
                         <span className={styles.meterCustomerName}>
-                          {verifiedCustomer.customerName || "Customer Verified"}
+                          {meterOwner.customerName}
                         </span>
-                        {verifiedCustomer.customerAddress && (
+                        {meterOwner.customerAddress && (
                           <span className={styles.meterCustomerAddress}>
-                            {verifiedCustomer.customerAddress}
+                            {meterOwner.customerAddress}
                           </span>
                         )}
                       </div>
@@ -4664,7 +4680,7 @@ export default function DashboardClient({
                         display: "block",
                         fontSize: "12px",
                         fontWeight: 600,
-                        color: "#475569",
+                        color: "var(--text-primary)",
                         marginBottom: "6px",
                       }}
                     >
@@ -4826,7 +4842,7 @@ export default function DashboardClient({
                         display: "block",
                         fontSize: "12px",
                         fontWeight: 600,
-                        color: "#475569",
+                        color: "var(--text-primary)",
                         marginBottom: "6px",
                       }}
                     >
@@ -4948,11 +4964,12 @@ export default function DashboardClient({
                         style={{
                           fontSize: "12px",
                           fontWeight: 600,
-                          color: "#475569",
+                          color: "var(--text-primary)",
                         }}
                       >
                         Smartcard / IUC Number
                       </label>
+                      {tvOperator !== "showmax" && (
                       <button
                         type="button"
                         onClick={() => handleVerifySmartcard()}
@@ -4977,6 +4994,7 @@ export default function DashboardClient({
                           ? "Verifying..."
                           : "Verify Decoder →"}
                       </button>
+                      )}
                     </div>
                     <div className={styles.phoneInputBox}>
                       <span className={styles.phonePrefixTag}>📺</span>
@@ -5023,7 +5041,7 @@ export default function DashboardClient({
                     )}
 
                     {/* Verified Customer Card */}
-                    {verifiedSmartcard?.valid && (
+                    {smartcardOwner && (
                       <div
                         className={styles.meterVerifyCard}
                         style={{ marginTop: "8px" }}
@@ -5031,21 +5049,21 @@ export default function DashboardClient({
                         <div className={styles.meterVerifyIcon}>✓</div>
                         <div className={styles.meterVerifyInfo}>
                           <span className={styles.meterCustomerName}>
-                            {verifiedSmartcard.customerName ||
-                              "VERIFIED CUSTOMER"}
+                            {smartcardOwner.customerName}
                           </span>
-                          <span
-                            className={styles.meterAddress}
-                            style={{ fontSize: "11px", color: "#166534" }}
-                          >
-                            Current Bouquet:{" "}
-                            <strong>
-                              {verifiedSmartcard.currentBouquet || "Active"}
-                            </strong>
-                            {verifiedSmartcard.dueDate
-                              ? ` • Due: ${verifiedSmartcard.dueDate}`
-                              : ""}
-                          </span>
+                          {(smartcardOwner.currentBouquet || smartcardOwner.dueDate) && (
+                            <span
+                              className={styles.meterAddress}
+                              style={{ fontSize: "11px", color: "#166534" }}
+                            >
+                              {[
+                                smartcardOwner.currentBouquet,
+                                smartcardOwner.dueDate && `Due: ${smartcardOwner.dueDate}`,
+                              ]
+                                .filter(Boolean)
+                                .join(" • ")}
+                            </span>
+                          )}
                         </div>
                       </div>
                     )}
@@ -5215,7 +5233,7 @@ export default function DashboardClient({
                         display: "block",
                         fontSize: "12px",
                         fontWeight: 600,
-                        color: "#475569",
+                        color: "var(--text-primary)",
                         marginBottom: "6px",
                       }}
                     >
@@ -5390,7 +5408,7 @@ export default function DashboardClient({
                           style={{
                             fontSize: "12px",
                             fontWeight: 600,
-                            color: "#475569",
+                            color: "var(--text-primary)",
                           }}
                         >
                           {selectedEduConfig?.profileCodeLabel ||
@@ -5482,7 +5500,7 @@ export default function DashboardClient({
                       )}
 
                       {/* Verified Candidate Profile Card */}
-                      {verifiedEduCandidate?.valid && (
+                      {eduCandidate && (
                         <div
                           className={styles.meterVerifyCard}
                           style={{ marginTop: "8px" }}
@@ -5490,22 +5508,14 @@ export default function DashboardClient({
                           <div className={styles.meterVerifyIcon}>✓</div>
                           <div className={styles.meterVerifyInfo}>
                             <span className={styles.meterCustomerName}>
-                              {verifiedEduCandidate.candidateName ||
-                                "VERIFIED JAMB CANDIDATE"}
+                              {eduCandidate.candidateName}
                             </span>
                             <span
                               className={styles.meterAddress}
                               style={{ fontSize: "11px", color: "#166534" }}
                             >
                               Profile:{" "}
-                              <strong>
-                                {verifiedEduCandidate.profileCode ||
-                                  eduProfileCode}
-                              </strong>{" "}
-                              •{" "}
-                              {verifiedEduCandidate.examType?.toUpperCase() ||
-                                "UTME"}{" "}
-                              2026 Ready
+                              <strong>{eduCandidate.profileCode}</strong>
                             </span>
                           </div>
                         </div>
@@ -5520,7 +5530,7 @@ export default function DashboardClient({
                         display: "block",
                         fontSize: "12px",
                         fontWeight: 600,
-                        color: "#475569",
+                        color: "var(--text-primary)",
                         marginBottom: "6px",
                       }}
                     >
@@ -5569,7 +5579,7 @@ export default function DashboardClient({
                         style={{
                           fontSize: "12px",
                           fontWeight: 600,
-                          color: "#475569",
+                          color: "var(--text-primary)",
                         }}
                       >
                         Candidate Phone Number
@@ -5621,7 +5631,7 @@ export default function DashboardClient({
                         display: "block",
                         fontSize: "12px",
                         fontWeight: 600,
-                        color: "#475569",
+                        color: "var(--text-primary)",
                         marginBottom: "4px",
                       }}
                     >
@@ -6366,6 +6376,9 @@ export default function DashboardClient({
                 className={`${styles.submitPrimaryBtn} ${activePayableAmount > 0 && walletBalance < activePayableAmount ? styles.submitFundWalletBtn : ""}`}
                 disabled={
                   serviceBusy ||
+                  isVerifyingMeter ||
+                  isVerifyingSmartcard ||
+                  isVerifyingEduProfile ||
                   (showQuickServiceModal.id === "airtime" && airtimeMode === "epin" && !rechargeCheckout.quote) ||
                   (showQuickServiceModal.id === "data" && !servicePackage) ||
                   (showQuickServiceModal.id === "airtime" &&
@@ -6390,6 +6403,14 @@ export default function DashboardClient({
                 ) : activePayableAmount > 0 &&
                   walletBalance < activePayableAmount ? (
                   "Fund Your Wallet to Continue"
+                ) : isVerifyingMeter || isVerifyingSmartcard || isVerifyingEduProfile ? (
+                  "Verifying…"
+                ) : showQuickServiceModal.id === "electricity" && !meterOwner ? (
+                  "Verify Meter"
+                ) : showQuickServiceModal.id === "tv" && tvOperator !== "showmax" && !smartcardOwner ? (
+                  "Verify Decoder"
+                ) : showQuickServiceModal.id === "education" && selectedEduConfig?.requiresProfileCode && !eduCandidate ? (
+                  "Verify Profile Code"
                 ) : showQuickServiceModal.id === "electricity" ? (
                   `Pay ₦${activePayableAmount.toLocaleString("en-NG")} • Generate Token`
                 ) : showQuickServiceModal.id === "tv" ? (

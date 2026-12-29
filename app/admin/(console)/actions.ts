@@ -393,13 +393,18 @@ export async function syncProviderCatalogue(input: unknown): Promise<AdminAction
       if (error) throw new Error(`Catalogue import failed: ${error.message}`);
     }
 
-    // Mark previously synced data plans omitted from this live response as unavailable
+    // Mark plans omitted from this live response as unavailable, but only for networks that actually answered
+    const syncedNetworks = providerNetworks.filter((_, index) => {
+      const result = settled[index];
+      return result.status === "fulfilled" && result.value.length > 0;
+    });
     const activeCodes = new Set(catalogueRows.map((row) => row.provider_product_code));
     const { data: existingItems } = await client
       .from("provider_catalogue_items")
       .select("id,provider_product_code,is_available")
       .eq("provider_id", provider.id)
       .eq("service_type", "data")
+      .in("network_slug", syncedNetworks)
       .eq("is_available", true);
     const retiredIds = (existingItems ?? [])
       .filter((item) => !activeCodes.has(item.provider_product_code))
@@ -501,6 +506,26 @@ export async function toggleDataBundleStatus(input: unknown): Promise<AdminActio
     });
     refresh("/admin/products/data-bundles", "/admin/dashboard");
     return { ok: true, message: `${bundle.name} is now ${values.status === "disabled" ? "paused" : values.status}.` };
+  } catch (error) { return failure(error); }
+}
+
+export async function deleteDataBundle(input: unknown): Promise<AdminActionResult> {
+  try {
+    const { id } = z.object({ id: uuid }).parse(input);
+    const session = await requireAdminPermission("products.edit");
+    const { data, error } = await createAdminClient().rpc("delete_data_bundle", { p_product_id: id });
+    // P0001 is raised by the function itself, so its message is safe to show.
+    if (error) throw new Error(error.code === "P0001" ? error.message : "The bundle could not be deleted.");
+    const { bundle, unlinkedTransactions } = data as { bundle: { name: string }; unlinkedTransactions: number };
+    await recordAdminAudit(session, {
+      action: "data_bundle.deleted",
+      entityType: "service_product",
+      entityId: id,
+      oldValue: bundle,
+      newValue: { unlinkedTransactions },
+    });
+    refresh("/admin/products/data-bundles", "/admin/dashboard");
+    return { ok: true, message: `${bundle.name} deleted.` };
   } catch (error) { return failure(error); }
 }
 

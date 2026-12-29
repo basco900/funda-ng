@@ -7,7 +7,22 @@ export function dataAmountMbFromName(name: string): number | null {
   return unit === "TB" ? amount * 1_000_000 : unit === "GB" ? amount * 1_000 : amount;
 }
 
+/** True when all of the plan's data is for night use, not when night data is a bonus ("10GB incl. 2GB Night"). */
+export function isNightOnlyPlan(name: string): boolean {
+  const sizes = name.match(/\d+(?:\.\d+)?\s*(?:TB|GB|MB)\b/gi) ?? [];
+  return /\b(night|midnight)\b/i.test(name) && sizes.length <= 1;
+}
+
 export function parsePlanValidity(
+  name: string,
+  explicitValidity?: string | null
+): { label: string | null; hours: number | null } {
+  if (!isNightOnlyPlan(name || "")) return parseDuration(name, explicitValidity);
+  const { label, hours } = parseDuration(name, explicitValidity);
+  return label ? { label: `${label} (Night)`, hours } : { label: "Night Plan (11PM - 6AM)", hours: 7 };
+}
+
+function parseDuration(
   name: string,
   explicitValidity?: string | null
 ): { label: string | null; hours: number | null } {
@@ -17,9 +32,6 @@ export function parsePlanValidity(
   const text = combined.toLowerCase();
 
   // 1. Special duration keyword checks
-  if (/\b(night|midnight)\b/i.test(text)) {
-    return { label: "Night Plan (11PM - 6AM)", hours: 7 };
-  }
   if (/\bweekend\b/i.test(text)) {
     return { label: "Weekend", hours: 48 };
   }

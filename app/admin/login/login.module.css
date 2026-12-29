@@ -360,13 +360,13 @@
 }
 
 .loginFieldRow label {
-  color: #55595d;
+  color: #18181b;
   font-size: 12px;
   font-weight: 650;
 }
 
 :global([data-theme="dark"]) .loginFieldRow label {
-  color: #a1a1aa;
+  color: #f4f4f5;
 }
 
 .loginControl {

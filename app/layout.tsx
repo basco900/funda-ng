@@ -82,8 +82,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         />
       </head>
       <body>
-        {children}
-        <ChatWidget />
+        <ChatWidget>{children}</ChatWidget>
       </body>
     </html>
   );

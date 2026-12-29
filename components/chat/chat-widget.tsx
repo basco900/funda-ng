@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef, useCallback } from "react";
+import { createContext, useContext, useEffect, useState, useRef, useCallback, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 
 export type ChatMessage = {
@@ -34,7 +34,15 @@ function getOrCreateGuestId(): string {
   return guestId;
 }
 
-export default function ChatWidget() {
+const ChatContext = createContext<{ isOpen: boolean; unreadCount: number; toggle: () => void } | null>(null);
+
+export function useSupportChat() {
+  const chat = useContext(ChatContext);
+  if (!chat) throw new Error("Support chat requires ChatWidget.");
+  return chat;
+}
+
+export default function ChatWidget({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const [thread, setThread] = useState<ChatThread | null>(null);
@@ -42,6 +50,20 @@ export default function ChatWidget() {
   const [inputText, setInputText] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+
+  const toggle = useCallback(() => {
+    setIsOpen((open) => !open);
+    setUnreadCount(0);
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsOpen(false);
+    };
+    window.addEventListener("keydown", dismiss);
+    return () => window.removeEventListener("keydown", dismiss);
+  }, [isOpen]);
 
   useEffect(() => {
     const openRechargeSupport = (event: Event) => {
@@ -284,12 +306,18 @@ export default function ChatWidget() {
 
   return (
     <>
+      <ChatContext.Provider value={{ isOpen, unreadCount, toggle }}>
+        {children}
+      </ChatContext.Provider>
       {/* ---------------------------------------------------------------- */}
       {/* CHAT MODAL WINDOW */}
       {/* ---------------------------------------------------------------- */}
       {isOpen && (
         <div
           data-funda-chat
+          id="funda-support-panel"
+          role="dialog"
+          aria-label="Funda live support"
           style={{
             position: "fixed",
             bottom: "96px",
@@ -413,7 +441,7 @@ export default function ChatWidget() {
 
                 <form onSubmit={handleStartChat} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                   <div>
-                    <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-secondary)", display: "block", marginBottom: "4px" }}>
+                    <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-primary)", display: "block", marginBottom: "4px" }}>
                       Your Name
                     </label>
                     <input
@@ -437,7 +465,7 @@ export default function ChatWidget() {
                   </div>
 
                   <div>
-                    <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-secondary)", display: "block", marginBottom: "4px" }}>
+                    <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-primary)", display: "block", marginBottom: "4px" }}>
                       Phone or WhatsApp (Optional)
                     </label>
                     <input
@@ -681,11 +709,10 @@ export default function ChatWidget() {
       <button
         type="button"
         data-funda-chat
-        onClick={() => {
-          setIsOpen((prev) => !prev);
-          if (!isOpen) setUnreadCount(0);
-        }}
-        aria-label="Open Funda live support chat"
+        data-chat-launcher
+        onClick={toggle}
+        aria-label={isOpen ? "Minimize Funda live support chat" : "Open Funda live support chat"}
+        aria-expanded={isOpen}
         style={{
           position: "fixed",
           bottom: "24px",
@@ -698,7 +725,6 @@ export default function ChatWidget() {
           color: "#ffffff",
           border: "2px solid rgba(255, 255, 255, 0.2)",
           boxShadow: "0 8px 24px rgba(102, 0, 51, 0.35), 0 2px 6px rgba(0, 0, 0, 0.1)",
-          display: "flex",
           alignItems: "center",
           justifyContent: "center",
           cursor: "pointer",
@@ -756,6 +782,25 @@ export default function ChatWidget() {
       </button>
 
       <style jsx global>{`
+        [data-chat-launcher] {
+          display: flex;
+        }
+        body:has([data-chat-in-header]) [data-chat-launcher] {
+          display: none;
+        }
+        body:has([data-chat-in-header]) #funda-support-panel {
+          --chat-top: max(92px, calc(env(safe-area-inset-top) + 76px));
+          top: var(--chat-top);
+          bottom: auto;
+          right: max(16px, env(safe-area-inset-right));
+          height: min(580px, calc(100dvh - var(--chat-top) - 16px - env(safe-area-inset-bottom)));
+        }
+        @media (min-width: 960px) {
+          body:has([data-chat-in-header]) #funda-support-panel {
+            --chat-top: calc(clamp(24px, 3.5vh, 42px) + 72px);
+            right: max(24px, (100vw - 1080px) / 2);
+          }
+        }
         @keyframes chatWindowFadeIn {
           from {
             opacity: 0;

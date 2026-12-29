@@ -1,4 +1,4 @@
-import type { DataPlan, NetworkId, PurchaseInput, PurchaseResult, RechargePinItem, VtuVendor } from "../types";
+import type { DataPlan, NetworkId, PurchaseInput, PurchaseResult, RechargePinItem, ServiceType, VtuVendor } from "../types";
 import { ProviderRequestError, normalizePhone, providerMessage } from "../utils";
 
 function configuration() {
@@ -84,46 +84,33 @@ export const maskawasub: VtuVendor = {
   },
 
   async getDataPlans(network: NetworkId): Promise<DataPlan[]> {
-    try {
-      // 1. Try MSorg dynamic /network/ catalog endpoint
-      const payload = await call("/network/");
-      const livePlans = plansForNetwork(payload, network);
-      if (livePlans.length > 0) {
-        return livePlans
-          .map((plan): DataPlan => {
-            const rawPrice = plan.Ambassador_price ?? plan.Reseller_price ?? plan.TopUser_price ?? plan.price ?? plan.plan_amount;
-            const numPrice = typeof rawPrice === "number" ? rawPrice : parseFloat(String(rawPrice || "0").replace(/[^0-9.]/g, ""));
-            return {
-              id: String(plan.dataplan_id ?? plan.id),
-              name: `${plan.plan ?? "Data"} ${plan.plan_type ?? "Data Share"} (${plan.month_validate ?? "30 days"})`.trim(),
-              amount: numPrice,
-              network,
-              vendor: "maskawasub",
-              validity: plan.month_validate || "30 days",
-              raw: plan,
-            };
-          })
-          .filter((p) => p.id && Number.isFinite(p.amount) && p.amount > 0);
-      }
-    } catch {
-      // Fall through to dashboard verified plans
-    }
-
-    // Default verified MTN Data Share plans from user dashboard
-    if (network === "mtn") {
-      return [
-        { id: "462", name: "MTN 500MB Data Share (30 Days)", amount: 260, network: "mtn", vendor: "maskawasub", validity: "30 days" },
-        { id: "370", name: "MTN 1GB Data Share (7 Days)", amount: 365, network: "mtn", vendor: "maskawasub", validity: "7 days" },
-        { id: "512", name: "MTN 1GB Data Share (30 Days)", amount: 530, network: "mtn", vendor: "maskawasub", validity: "30 days" },
-        { id: "371", name: "MTN 2GB Data Share (30 Days)", amount: 800, network: "mtn", vendor: "maskawasub", validity: "30 days" },
-        { id: "373", name: "MTN 3GB Data Share (30 Days)", amount: 1150, network: "mtn", vendor: "maskawasub", validity: "30 days" },
-        { id: "372", name: "MTN 5GB Data Share (30 Days)", amount: 1550, network: "mtn", vendor: "maskawasub", validity: "30 days" },
-      ];
+    const payload = await call("/network/");
+    const livePlans = plansForNetwork(payload, network);
+    if (livePlans.length > 0) {
+      return livePlans
+        .map((plan): DataPlan => {
+          const rawPrice = plan.Ambassador_price ?? plan.Reseller_price ?? plan.TopUser_price ?? plan.price ?? plan.plan_amount;
+          const numPrice = typeof rawPrice === "number" ? rawPrice : parseFloat(String(rawPrice || "0").replace(/[^0-9.]/g, ""));
+          return {
+            id: String(plan.dataplan_id ?? plan.id),
+            name: `${plan.plan ?? "Data"} ${plan.plan_type ?? "Data Share"} (${plan.month_validate ?? "30 days"})`.trim(),
+            amount: numPrice,
+            network,
+            vendor: "maskawasub",
+            validity: plan.month_validate || "30 days",
+            raw: plan,
+          };
+        })
+        .filter((p) => p.id && Number.isFinite(p.amount) && p.amount > 0);
     }
     return [];
   },
 
   async purchase(input: PurchaseInput): Promise<PurchaseResult> {
+    // Anything unhandled below would be sent as a data purchase.
+    if (input.type === "education" || input.type === "tv") {
+      throw new ProviderRequestError("This service is temporarily unavailable.", true);
+    }
     const destination = normalizePhone(input.phone);
     const cleanPhone = destination.startsWith("234") ? `0${destination.slice(3)}` : destination;
     const network = input.network || "mtn";
@@ -145,11 +132,17 @@ export const maskawasub: VtuVendor = {
 
       const token = payload.token || payload.Token || payload.mainToken || payload.purchased_code;
       const units = payload.units || payload.Units;
+      const statusStr = String(payload.Status || payload.status || "").toLowerCase();
+      if (statusStr === "failed" || statusStr === "error" || payload.status === false) {
+        throw new ProviderRequestError(payload.msg || payload.message || payload.error || "Electricity purchase failed.", true);
+      }
+      const accepted = statusStr === "successful" || statusStr === "success" || payload.status === true;
+      const delivered = Boolean(token) || (accepted && input.meterType === "postpaid");
       return {
-        status: "successful",
+        status: delivered ? "successful" : "pending",
         reference: input.reference,
         providerReference: String(payload.id || payload.ident || payload.reference || input.reference),
-        message: payload.message || "Electricity token generated via Maskawasub.",
+        message: payload.message || (delivered ? "Electricity purchase successful." : "Your electricity purchase is processing."),
         token: token ? String(token) : undefined,
         units: units ? String(units) : undefined,
         raw: payload,
@@ -267,9 +260,9 @@ export const maskawasub: VtuVendor = {
     };
   },
 
-  async requery(reference: string): Promise<PurchaseResult> {
+  async requery(reference: string, type?: ServiceType): Promise<PurchaseResult> {
     try {
-      const payload = await call(`/data/${encodeURIComponent(reference)}/`);
+      const payload = await call(`/${type === "electricity" ? "billpayment" : "data"}/${encodeURIComponent(reference)}/`);
       const statusStr = String(payload.Status || payload.status || "").toLowerCase();
       const isSuccess = statusStr === "successful" || statusStr === "success" || payload.status === true;
       return {
@@ -277,6 +270,8 @@ export const maskawasub: VtuVendor = {
         reference,
         providerReference: String(payload.id || payload.ident || payload.reference || reference),
         message: payload.message || payload.msg || "Maskawasub transaction status received.",
+        token: type === "electricity" && (payload.token || payload.Token) ? String(payload.token || payload.Token) : undefined,
+        units: type === "electricity" && (payload.units || payload.Units) ? String(payload.units || payload.Units) : undefined,
         raw: payload,
       };
     } catch {

@@ -66,7 +66,7 @@ export function classifyVendorError(
   ) {
     return {
       kind: "provider_wallet_sim",
-      advisory: "Supplier balance or dispensing SIM pool needs attention",
+      advisory: "Supplier balance needs attention",
     };
   }
 

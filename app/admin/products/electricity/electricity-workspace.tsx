@@ -58,6 +58,7 @@ type TransactionRow = {
 const GATEWAY_OPTIONS = [
   { value: "vtpass", label: "VTPass" },
   { value: "maskawasub", label: "Maskawasub" },
+  { value: "absvendor", label: "ABS Vendor" },
   { value: "smeplug", label: "SMEPlug" },
 ];
 
@@ -65,6 +66,7 @@ const FALLBACK_OPTIONS = [
   { value: "", label: "No fallback" },
   { value: "maskawasub", label: "Maskawasub" },
   { value: "vtpass", label: "VTPass" },
+  { value: "absvendor", label: "ABS Vendor" },
   { value: "smeplug", label: "SMEPlug" },
 ];
 
@@ -103,7 +105,7 @@ export default function ElectricityWorkspace({
     valid: boolean;
     customerName?: string;
     customerAddress?: string;
-    message?: string;
+    error?: string;
   } | null>(null);
   const [verifying, setVerifying] = useState(false);
 
@@ -218,7 +220,7 @@ export default function ElectricityWorkspace({
       const data = await res.json();
       setVerifyResult(data);
     } catch {
-      setVerifyResult({ valid: false, message: "Network error while verifying meter." });
+      setVerifyResult({ valid: false, error: "Network error while verifying meter." });
     } finally {
       setVerifying(false);
     }
@@ -571,7 +573,7 @@ export default function ElectricityWorkspace({
                   {verifyResult.customerAddress ? <div><span>Address</span><strong>{verifyResult.customerAddress}</strong></div> : null}
                 </div>
               ) : null}
-              {verifyResult.message ? <p>{verifyResult.message}</p> : null}
+              {verifyResult.error ? <p>{verifyResult.error}</p> : null}
             </div>
           ) : null}
         </AdminModal>

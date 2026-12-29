@@ -6,6 +6,7 @@ import { evaluateCustomerPurchasePolicy, calculateProductPrice, selectProviderRo
 import { enqueueAdminJob } from "../admin/jobs";
 import { recordProviderApiCall } from "../admin/telemetry";
 import { getVendor } from "../test-engine/vendors";
+import { verifyCustomer } from "../test-engine/verify-customer";
 import type { AirtimeMode, NetworkId, PurchaseResult, RechargePinItem, VendorId } from "../test-engine/types";
 import { isNigerianPhone, normalizePhone, ProviderRequestError } from "../test-engine/utils";
 import { createAdminClient } from "../supabase/admin";
@@ -116,7 +117,7 @@ const VTU_COST_MULTIPLIER: Record<VendorId, Record<NetworkId, number>> = {
   smeplug: { mtn: 0.98, airtel: 0.98, glo: 0.97, "9mobile": 0.975 },
   vtpass: { mtn: 0.97, airtel: 0.97, glo: 0.96, "9mobile": 0.965 },
   pairgate: { mtn: 0.98, airtel: 0.98, glo: 0.97, "9mobile": 0.98 },
-  absvendor: { mtn: 0.98, airtel: 0.98, glo: 0.97, "9mobile": 0.98 },
+  absvendor: { mtn: 0.99, airtel: 0.99, glo: 0.98, "9mobile": 0.98 },
 };
 
 function estimateProviderCost(vendorId: VendorId, network: NetworkId, mode: AirtimeMode, amount: number, quantity = 1): number {
@@ -138,14 +139,14 @@ function preferredAirtimeVendors(network: NetworkId, mode: AirtimeMode, unitAmou
   }
   switch (network) {
     case "glo":
-      return ["maskawasub", "smeplug", "vtpass", "pairgate"];
+      return ["maskawasub", "smeplug", "vtpass", "pairgate", "absvendor"];
     case "airtel":
-      return ["maskawasub", "smeplug", "vtpass", "pairgate"];
+      return ["maskawasub", "smeplug", "vtpass", "pairgate", "absvendor"];
     case "9mobile":
-      return ["maskawasub", "smeplug", "vtpass", "pairgate"];
+      return ["maskawasub", "smeplug", "vtpass", "pairgate", "absvendor"];
     case "mtn":
     default:
-      return ["maskawasub", "smeplug", "vtpass", "pairgate"];
+      return ["maskawasub", "smeplug", "vtpass", "pairgate", "absvendor"];
   }
 }
 
@@ -651,7 +652,7 @@ async function purchaseDirectElectricity(userId: string, rawInput: unknown) {
   }
 
   if (candidateVendors.length === 0) {
-    for (const v of ["vtpass", "maskawasub"] as VendorId[]) {
+    for (const v of ["vtpass", "maskawasub", "absvendor"] as VendorId[]) {
       if (isVendorActive(registryBySlug.get(v), v)) {
         candidateVendors.push(v);
         break;
@@ -666,6 +667,16 @@ async function purchaseDirectElectricity(userId: string, rawInput: unknown) {
   const primarySlug = candidateVendors[0];
   const primaryProvider = registryBySlug.get(primarySlug)!;
   const productName = `${config.discoName} (${input.meterType.toUpperCase()})`;
+
+  // Confirm the owner before charging, and never trust a name sent by the browser.
+  const customer = await verifyCustomer({
+    service: "electricity",
+    provider: config.discoCode,
+    number: input.meterNumber,
+    type: input.meterType,
+  });
+  input.customerName = customer.name;
+  input.customerAddress = customer.address;
 
   const start = await client.rpc("customer_start_service_purchase_v2", {
     p_user_id: userId,
@@ -1042,6 +1053,12 @@ export async function purchaseDirectCableTv(userId: string, rawInput: unknown) {
   const primarySlug = candidateVendors[0];
   const primaryProvider = registryBySlug.get(primarySlug)!;
   const productName = `${config.operatorName} - ${pkg.name}`;
+
+  // Showmax accounts have no name lookup; every decoder must be confirmed before charging.
+  input.customerName =
+    input.operator === "showmax"
+      ? undefined
+      : (await verifyCustomer({ service: "tv", provider: input.operator, number: input.smartcardNumber })).name;
 
   const start = await client.rpc("customer_start_service_purchase_v2", {
     p_user_id: userId,
@@ -1426,6 +1443,16 @@ export async function purchaseDirectEducation(userId: string, rawInput: unknown)
   const primaryProvider = registryBySlug.get(primarySlug)!;
   const destination = input.profileCode || input.phone;
   const productName = `${config.shortName} - ${pkg.name}${quantity > 1 ? ` (${quantity}× PINs)` : ""}`;
+
+  if (config.requiresProfileCode) {
+    const candidate = await verifyCustomer({
+      service: "education",
+      provider: input.examBody,
+      number: input.profileCode || "",
+      type: input.packageCode === "jamb-de" ? "de" : "utme",
+    });
+    input.candidateName = candidate.name;
+  }
 
   const start = await client.rpc("customer_start_service_purchase_v2", {
     p_user_id: userId,

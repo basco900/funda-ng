@@ -1,5 +1,5 @@
 .experience {
-  --canvas: var(--background);
+  --canvas: #f5f1ee;
   --graphite: var(--surface-subtle);
   --raised: var(--surface);
   --warm-white: var(--text-primary);
@@ -14,7 +14,7 @@
   min-height: 100svh;
   height: 100dvh;
   overflow: hidden;
-  background: linear-gradient(180deg, #ffffff 0%, #f8f8f7 100%);
+  background: var(--canvas);
   color: var(--warm-white);
   overscroll-behavior: none;
   touch-action: pan-x;
@@ -35,17 +35,23 @@
 }
 
 .ambient {
-  --pattern-line: rgba(102, 0, 51, 0.075);
-  --pattern-grid: rgba(102, 0, 51, 0.035);
-  --pattern-fill: rgba(102, 0, 51, 0.025);
+  --pattern-line: rgb(116 58 91 / 9%);
+  --pattern-grid: rgb(84 58 94 / 4%);
+  --pattern-fill: rgb(131 54 96 / 3%);
   position: absolute;
   inset: 0;
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
+  background:
+    radial-gradient(ellipse 54% 70% at 73% 44%, #fbe1cb 0%, transparent 74%),
+    radial-gradient(ellipse 57% 75% at 100% 0%, #e6dbee 0%, transparent 78%),
+    radial-gradient(ellipse 58% 68% at 0% 100%, #efd8df 0%, transparent 77%),
+    linear-gradient(123deg, #f2eee9, #fbf6ef 50%, #ece8ef);
 }
 
 :global([data-theme="dark"]) .ambient {
+  background: transparent;
   --pattern-line: rgba(195, 157, 176, 0.09);
   --pattern-grid: rgba(195, 157, 176, 0.045);
   --pattern-fill: rgba(140, 26, 79, 0.055);
@@ -97,6 +103,14 @@
 }
 
 @media (max-width: 959px) {
+  :global([data-theme="light"]) .ambient {
+    background:
+      radial-gradient(ellipse 85% 45% at 45% 34%, #fce1cc, transparent 86%),
+      radial-gradient(ellipse 85% 55% at 100% 0%, #e6dbee, transparent 85%),
+      radial-gradient(ellipse 100% 48% at 0% 100%, #efd8df, transparent 80%),
+      linear-gradient(155deg, #f3ede9, #fbf5ef 59%, #eee8ef);
+  }
+
   .ambientGrid {
     background-size: 64px 64px;
     opacity: 0.65;
@@ -144,6 +158,33 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.chatButton {
+  position: relative;
+}
+
+.chatBadge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: white;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+.headerActions button:active {
+  transform: scale(0.96);
+}
+
+.headerActions button:focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 3px;
 }
 
 .themeToggleButton,
@@ -767,7 +808,7 @@
 .fieldLabel {
   display: block;
   margin: 24px 0 8px;
-  color: #2f3431;
+  color: var(--text-primary);
   font-size: 10px;
   font-weight: 650;
 }
@@ -2074,8 +2115,8 @@
     padding: 0 14px 0 28px;
     border: 1px solid rgba(0, 0, 0, 0.08);
     border-radius: 14px;
-    background: rgba(255, 255, 255, 0.92);
-    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.04);
+    background: rgba(255, 253, 250, 0.7);
+    box-shadow: 0 10px 32px rgba(67, 34, 53, 0.055), inset 0 1px 0 rgba(255, 255, 255, 0.6);
     backdrop-filter: blur(28px);
   }
 
@@ -2322,6 +2363,20 @@
 
   .header {
     height: 44px;
+  }
+
+  .mobileActions {
+    display: grid;
+    grid-template-columns: 1fr 1.25fr;
+  }
+
+  .mobileActions button {
+    min-height: 48px;
+    padding-inline: 12px;
+  }
+
+  .copyBlock p {
+    color: var(--text-secondary);
   }
 
   .storyContent {
@@ -2923,7 +2978,7 @@
 
   .desktopRail .fieldLabel {
     margin-top: 20px;
-    color: var(--silver);
+    color: var(--text-primary);
   }
 
   .desktopRail .textField,
@@ -3091,7 +3146,6 @@
     color: #f8fafc;
   }
 
-  :global([data-theme="dark"]) .mobileAuth .fieldLabel,
   :global([data-theme="dark"]) .mobileAuth .authBody form > p,
   :global([data-theme="dark"]) .mobileAuth .authQuiet {
     color: #aeb9b5;

@@ -1,14 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
-import { resolveCableTvConfig, listCableTvPackages } from "@/lib/services/routing";
+import { resolveCableTvConfig } from "@/lib/services/routing";
+import { ProviderRequestError } from "@/lib/test-engine/utils";
+import { verifyCustomer } from "@/lib/test-engine/verify-customer";
 
 export const runtime = "nodejs";
-
-const VTPASS_TV_SERVICES: Record<string, string> = {
-  dstv: "dstv",
-  gotv: "gotv",
-  startimes: "startimes",
-  showmax: "showmax",
-};
 
 // In-memory rate limiting map: 20 verifications per user/IP per 5 minutes to prevent card enumeration
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
@@ -66,88 +61,25 @@ export async function POST(request: Request) {
       );
     }
 
-    // Try VTPass live merchant verification if live credentials configured
-    const apiKey = process.env.VTPASS_API_KEY;
-    const isLive = process.env.VTPASS_ENV === "live";
-
-    if (apiKey && isLive && VTPASS_TV_SERVICES[operator]) {
-      try {
-        const baseUrl = "https://vtpass.com/api";
-        const res = await fetch(`${baseUrl}/merchant-verify`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "api-key": apiKey,
-            "secret-key": process.env.VTPASS_SECRET_KEY || "",
-          },
-          body: JSON.stringify({
-            billersCode: smartcardNumber,
-            serviceID: VTPASS_TV_SERVICES[operator],
-          }),
-          cache: "no-store",
-          signal: AbortSignal.timeout(15_000),
-        });
-
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data?.code === "000" && data?.content) {
-          const content = data.content;
-          const customerName = content.Customer_Name || content.customer_name || content.name;
-          if (customerName) {
-            return Response.json({
-              valid: true,
-              operator: config.operatorCode,
-              operatorName: config.operatorName,
-              smartcardNumber,
-              customerName: String(customerName).trim().toUpperCase(),
-              customerNumber: content.Customer_Number || smartcardNumber,
-              currentBouquet: content.Current_Bouquet || content.current_bouquet || "Standard Package",
-              renewalAmount: content.Renewal_Amount ? Number(content.Renewal_Amount) : undefined,
-              dueDate: content.Due_Date || content.due_date || null,
-              convenienceFee: config.convenienceFee,
-              cashbackPercentage: config.cashbackPercentage,
-            });
-          }
-        }
-      } catch (err) {
-        console.warn("VTPass smartcard verification network check failed, using fallback:", err);
-      }
-    }
-
-    // Realistic smart verification fallback for development & staging
-    const packages = await listCableTvPackages(operator);
-    const lastDigits = smartcardNumber.slice(-4);
-    const numericHash = parseInt(lastDigits, 10) || 1234;
-
-    const mockNames = [
-      "EMMANUEL OLUWASEUN ADEBAYO",
-      "CHUKWUDI FRANCIS OKONKWO",
-      "IBRAHIM MUSA DANLADI",
-      "BLESSING NGOZI EZE",
-      "AISHA MOHAMMED BELLO",
-      "OLUMIDE BABATUNDE OGUNLEYE",
-      "VICTORIA CHIDINMA NWOSU",
-    ];
-
-    const verifiedName = mockNames[numericHash % mockNames.length];
-    const defaultBouquet = packages.length > 0 ? packages[numericHash % Math.min(packages.length, 4)].name : "Active Bouquet";
-
-    // Due date next month
-    const dueDate = new Date();
-    dueDate.setDate(dueDate.getDate() + (numericHash % 25) + 5);
+    const customer = await verifyCustomer({ service: "tv", provider: operator, number: smartcardNumber });
 
     return Response.json({
       valid: true,
       operator: config.operatorCode,
       operatorName: config.operatorName,
       smartcardNumber,
-      customerName: verifiedName,
-      customerNumber: smartcardNumber,
-      currentBouquet: defaultBouquet,
-      dueDate: dueDate.toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" }),
+      customerName: customer.name,
+      customerNumber: customer.customerNumber ?? smartcardNumber,
+      currentBouquet: customer.currentBouquet,
+      renewalAmount: customer.renewalAmount,
+      dueDate: customer.dueDate,
       convenienceFee: config.convenienceFee,
       cashbackPercentage: config.cashbackPercentage,
     });
   } catch (error) {
+    if (error instanceof ProviderRequestError) {
+      return Response.json({ valid: false, error: error.message }, { status: error.definitive ? 422 : 503 });
+    }
     return Response.json(
       { error: error instanceof Error ? error.message : "Unable to verify smartcard number." },
       { status: 500 },

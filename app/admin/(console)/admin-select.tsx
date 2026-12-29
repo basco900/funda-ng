@@ -205,8 +205,11 @@ export default function AdminSelect({
   }
 
   function handleKeyDown(event: KeyboardEvent) {
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && open) {
+      event.preventDefault();
+      event.stopPropagation();
       setOpen(false);
+      triggerRef.current?.focus();
       return;
     }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -230,6 +233,14 @@ export default function AdminSelect({
       className={styles.adminSelectMenu}
       aria-labelledby={triggerId}
       onMouseDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen(false);
+          triggerRef.current?.focus();
+        }
+      }}
     >
       {searchable ? (
         <div className={styles.adminSelectSearch}>
@@ -251,7 +262,10 @@ export default function AdminSelect({
                 const option = filteredOptions[activeIndex];
                 if (option) choose(option);
               } else if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
                 setOpen(false);
+                triggerRef.current?.focus();
               }
             }}
             placeholder={searchPlaceholder}

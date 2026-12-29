@@ -21,38 +21,31 @@ import type { PurchaseFilter } from "@/lib/admin/purchases";
 import { cn } from "@/lib/utils";
 import {
   checkSingleDataBundleHealth,
+  deleteDataBundle,
   runDataBundleHealthCheck,
   runProviderRequeryNow,
   saveDataBundle,
   syncAllDataProviders,
-  syncProviderCatalogue,
   toggleDataBundleStatus,
 } from "../../actions";
 import type { HealthOverrideMode, PlanHealthSnapshot } from "../../../../../lib/services/plan-health";
 import AdminIcon from "../../admin-icon";
 import AdminSelect from "../../admin-select";
-import { AdminModal } from "../../admin-ui";
+import { AdminConfirm, AdminModal } from "../../admin-ui";
 import ExportAction from "../../export-action";
 import styles from "../../../admin.module.css";
+import AddDataBundleModal from "./add-data-bundle-modal";
 import {
-  dataAmountMbFromName,
-  inferCategoryFromValidity,
-  parsePlanValidity,
-} from "../../../../../lib/test-engine/plan-parser";
+  dataLabel,
+  formatOfferOptionLabel,
+  getOfferValidity,
+  parseSearchTokens,
+  type Category,
+  type Offer,
+  type Provider,
+} from "./data-bundle-utils";
+import { dataAmountMbFromName } from "../../../../../lib/test-engine/plan-parser";
 
-type Provider = { id: string; name: string; status: string; slug?: string };
-type Offer = {
-  id: string;
-  provider_id: string;
-  network_slug: string | null;
-  provider_product_code: string;
-  provider_name: string;
-  data_amount_mb: number | null;
-  validity_label: string | null;
-  validity_hours: number | null;
-  provider_cost: number;
-  is_available: boolean;
-};
 type ProductProviderOffer = {
   product_id: string;
   provider_id: string;
@@ -79,7 +72,6 @@ type Bundle = {
   provider: { id?: string; name: string } | { id?: string; name: string }[] | null;
   placement: { surface: string; badge: string | null; is_active: boolean }[] | null;
 };
-type Category = { network_slug: string; slug: string; name: string; sort_order: number };
 type DataCoupon = {
   id: string;
   code: string;
@@ -127,86 +119,6 @@ function pickOne<T>(value: T | T[] | null | undefined): T | null {
   return Array.isArray(value) ? (value[0] ?? null) : value;
 }
 
-function dataLabel(offer: Offer): string {
-  const mb = offer.data_amount_mb ?? dataAmountMbFromName(offer.provider_name);
-  if (mb) {
-    return mb >= 1000 ? `${mb / 1000}GB` : `${mb}MB`;
-  }
-  return "Plan";
-}
-
-export function getOfferValidity(offer: Offer): { label: string; hours: number | null } {
-  if (offer.validity_label && offer.validity_label.trim()) {
-    return { label: offer.validity_label.trim(), hours: offer.validity_hours };
-  }
-  const parsed = parsePlanValidity(offer.provider_name);
-  if (parsed.label) {
-    return { label: parsed.label, hours: parsed.hours };
-  }
-  if (offer.validity_hours) {
-    const days = Math.round(offer.validity_hours / 24);
-    return { label: days === 1 ? "1 Day" : `${days} Days`, hours: offer.validity_hours };
-  }
-  return { label: "", hours: null };
-}
-
-function parseSearchTokens(query: string): string[] {
-  const normalized = query.trim().toLowerCase();
-  if (!normalized) return [];
-  const regex = /["'“‘]([^"'“”‘’]+)["'”’]|([^\s"'“”‘’]+)/g;
-  const tokens: string[] = [];
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(normalized)) !== null) {
-    const token = (match[1] || match[2] || "").trim();
-    if (token) tokens.push(token);
-  }
-  if (tokens.length === 0) {
-    return normalized.replace(/["'“”‘’]/g, " ").trim().split(/\s+/).filter(Boolean);
-  }
-  return tokens;
-}
-
-function buildOfferSearchIndex(offer: Offer): string {
-  const mb = offer.data_amount_mb ?? dataAmountMbFromName(offer.provider_name);
-  const sizeGb = mb ? `${mb / 1000}gb` : "";
-  const sizeMb = mb ? `${mb}mb` : "";
-  const sizeLabel = dataLabel(offer).toLowerCase();
-  const { label: validityLabel, hours: validityHours } = getOfferValidity(offer);
-  const days = validityHours ? Math.round(validityHours / 24) : null;
-  const daysStr = days ? `${days} days ${days}days ${days}d ${days} day ${days}-day` : "";
-  const periodStr =
-    days === 1
-      ? "daily 24h 24 hours 1day 1 day"
-      : days === 7
-        ? "weekly 7days 7 days 7 day"
-        : days === 30 || days === 31
-          ? "monthly 30days 30 days 30 day"
-          : "";
-  return `${offer.provider_name} ${offer.provider_product_code} ${sizeLabel} ${sizeGb} ${sizeMb} ${validityLabel} ${daysStr} ${periodStr} ${offer.provider_cost}`.toLowerCase();
-}
-
-function formatOfferOptionLabel(offer: Offer): string {
-  const size = dataLabel(offer);
-  const { label: validity } = getOfferValidity(offer);
-  const raw = offer.provider_name || "";
-  let planType = "";
-  if (/corporate\s*gifting/i.test(raw)) {
-    planType = /sme2/i.test(raw) ? "Corporate Gifting (SME2)" : "Corporate Gifting";
-  } else if (/sme/i.test(raw)) {
-    planType = "SME";
-  } else if (/gifting/i.test(raw)) {
-    planType = "Direct Gifting";
-  } else if (/awoof/i.test(raw)) {
-    planType = "Awoof Promo";
-  } else if (/coupon/i.test(raw)) {
-    planType = "Data Coupon";
-  } else {
-    planType = raw.replace(/\s*-\s*\d+.*MB.*/i, "").trim() || "Data Plan";
-  }
-  const repeatsValidity = validity && planType.toLowerCase().includes(validity.toLowerCase());
-  return validity && !repeatsValidity ? `${size} · ${planType} (${validity})` : `${size} · ${planType}`;
-}
-
 export default function DataBundlesWorkspace({
   providers,
   offers,
@@ -237,17 +149,6 @@ export default function DataBundlesWorkspace({
 
   // Add Studio state
   const [studioOpen, setStudioOpen] = useState(false);
-  const [network, setNetwork] = useState("mtn");
-  const [providerId, setProviderId] = useState("");
-  const [selectedId, setSelectedId] = useState("");
-  const [query, setQuery] = useState("");
-  const [offerFilter, setOfferFilter] = useState("all");
-  const [retail, setRetail] = useState("");
-  const [margin, setMargin] = useState("");
-  const [cashback, setCashback] = useState("0");
-  const [studioStatus, setStudioStatus] = useState<"active" | "draft" | "disabled">("active");
-  const [fallbackProviderId, setFallbackProviderId] = useState("");
-  const [fallbackOfferId, setFallbackOfferId] = useState("");
 
   // Directory filters
   const [tableNetwork, setTableNetwork] = useState("all");
@@ -272,6 +173,7 @@ export default function DataBundlesWorkspace({
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [busyTxId, setBusyTxId] = useState<string | null>(null);
   const [busyBundleId, setBusyBundleId] = useState<string | null>(null);
+  const [deletingBundle, setDeletingBundle] = useState<Bundle | null>(null);
   const [saving, startSave] = useTransition();
   const [syncing, startSync] = useTransition();
   const [checkingHealth, startHealthCheck] = useTransition();
@@ -362,118 +264,6 @@ export default function DataBundlesWorkspace({
     });
   }, [bundles, tableNetwork, tableCategory, tableQuery, tableStatus]);
 
-  const selectedProvider = providers.find((provider) => provider.id === providerId);
-  const providerScopedOffers = useMemo(
-    () =>
-      offers.filter(
-        (offer) =>
-          offer.network_slug === network &&
-          (!providerId || offer.provider_id === providerId) &&
-          offer.is_available,
-      ),
-    [offers, network, providerId],
-  );
-
-  const offerFilterTabs = useMemo(() => {
-    const classify = (offer: Offer) => {
-      const name = offer.provider_name || "";
-      const mb = offer.data_amount_mb ?? dataAmountMbFromName(name);
-      const { hours } = getOfferValidity(offer);
-      const isNightWknd = /\b(night|midnight|weekend)\b/i.test(name);
-      const isSocial = /\b(whatsapp|social|instagram|tiktok|youtube|facebook|opera)\b|yt\/ig/i.test(name);
-      const isDaily =
-        (hours !== null && hours <= 48 && !isNightWknd) ||
-        /\b(daily|24h|1\s*day|2\s*days|hr|hour|1hr)\b/i.test(name);
-      const isWeekly =
-        (hours !== null && hours > 48 && hours <= 14 * 24) ||
-        /\b(week|2-week|7\s*days|14\s*days)\b/i.test(name);
-      const isMonthly =
-        (hours !== null && hours > 14 * 24 && hours <= 45 * 24) ||
-        /\b(monthly|1\s*month|30\s*days)\b/i.test(name);
-      const isMega = (mb !== null && mb >= 10_000) || (hours !== null && hours > 45 * 24);
-      const isSmall = mb !== null && mb > 0 && mb < 1000;
-      const isSme = /\b(sme|sme2|corporate|cg)\b/i.test(name);
-      const isAwoof = /\b(awoof|promo|coupon|bonus)\b/i.test(name);
-      const isOther = !isDaily && !isWeekly && !isMonthly && !isMega && !isSmall && !isSocial && !isNightWknd;
-      return { isSmall, isDaily, isWeekly, isMonthly, isMega, isSme, isAwoof, isSocial, isNightWknd, isOther };
-    };
-
-    const defs: Array<{ id: string; label: string; test: (f: ReturnType<typeof classify>) => boolean }> = [
-      { id: "small", label: "Small", test: (f) => f.isSmall },
-      { id: "daily", label: "Daily", test: (f) => f.isDaily },
-      { id: "weekly", label: "Weekly", test: (f) => f.isWeekly },
-      { id: "monthly", label: "Monthly", test: (f) => f.isMonthly },
-      { id: "mega", label: "Mega", test: (f) => f.isMega },
-      { id: "sme", label: "SME / CG", test: (f) => f.isSme },
-      { id: "awoof", label: "Awoof", test: (f) => f.isAwoof },
-      { id: "social", label: "Social", test: (f) => f.isSocial },
-      { id: "night", label: "Night / Wknd", test: (f) => f.isNightWknd },
-      { id: "other", label: "Other", test: (f) => f.isOther },
-    ];
-
-    const counts = new Map<string, number>();
-    for (const offer of providerScopedOffers) {
-      const f = classify(offer);
-      for (const def of defs) {
-        if (def.test(f)) counts.set(def.id, (counts.get(def.id) ?? 0) + 1);
-      }
-    }
-
-    const tabs = [{ id: "all", label: "All", count: providerScopedOffers.length }];
-    for (const def of defs) {
-      const count = counts.get(def.id) ?? 0;
-      if (count > 0) tabs.push({ id: def.id, label: def.label, count });
-    }
-    return { tabs, classify, defs };
-  }, [providerScopedOffers]);
-
-  const activeOfferFilter = offerFilterTabs.tabs.some((t) => t.id === offerFilter) ? offerFilter : "all";
-
-  const visibleOffers = useMemo(() => {
-    const terms = parseSearchTokens(query);
-    const activeDef = offerFilterTabs.defs.find((d) => d.id === activeOfferFilter);
-    return providerScopedOffers.filter((offer) => {
-      if (activeDef && !activeDef.test(offerFilterTabs.classify(offer))) return false;
-      if (terms.length === 0) return true;
-      return terms.every((term) => buildOfferSearchIndex(offer).includes(term));
-    });
-  }, [providerScopedOffers, activeOfferFilter, offerFilterTabs, query]);
-
-  const selected = offers.find((offer) => offer.id === selectedId);
-  const categoriesForNetwork = categories.filter((category) => category.network_slug === network);
-  const cost = selected?.provider_cost ?? 0;
-
-  const fallbackOffersForStudio = useMemo(() => {
-    if (!fallbackProviderId) return [];
-    return offers.filter(
-      (o) => (o.network_slug || "").toLowerCase() === network && o.provider_id === fallbackProviderId && o.is_available,
-    );
-  }, [offers, network, fallbackProviderId]);
-
-  const selectedFallbackOffer = offers.find((o) => o.id === fallbackOfferId);
-
-  function chooseOffer(value: string) {
-    setSelectedId(value);
-    const offer = offers.find((item) => item.id === value);
-    if (offer && margin) setRetail(String(offer.provider_cost + Number(margin)));
-  }
-
-  function setFromMargin(value: string) {
-    setMargin(value);
-    if (cost && Number(value) >= 0) {
-      setRetail(String(cost + Number(value)));
-    }
-  }
-
-  function syncProvider() {
-    if (!providerId) return;
-    startSync(async () => {
-      const result = await syncProviderCatalogue({ providerId });
-      setNotice({ tone: result.ok ? "success" : "error", text: result.message });
-      if (result.ok) router.refresh();
-    });
-  }
-
   function syncAll() {
     startSync(async () => {
       const result = await syncAllDataProviders();
@@ -496,6 +286,20 @@ export default function DataBundlesWorkspace({
     });
   }
 
+  function confirmDelete(bundle: Bundle) {
+    setBusyBundleId(bundle.id);
+    startOp(async () => {
+      try {
+        const result = await deleteDataBundle({ id: bundle.id });
+        setNotice({ tone: result.ok ? "success" : "error", text: result.message });
+        if (result.ok) router.refresh();
+      } finally {
+        setBusyBundleId(null);
+        setDeletingBundle(null);
+      }
+    });
+  }
+
   function quickRequeryTx(transactionId: string) {
     setBusyTxId(transactionId);
     startOp(async () => {
@@ -508,56 +312,6 @@ export default function DataBundlesWorkspace({
         router.refresh();
       } finally {
         setBusyTxId(null);
-      }
-    });
-  }
-
-  function submit(form: HTMLFormElement) {
-    const fd = new FormData(form);
-    const category = String(fd.get("category") || "").trim();
-    if (!category) {
-      setNotice({ tone: "error", text: "Please select a duration group." });
-      return;
-    }
-    const selectedValidity = selected ? getOfferValidity(selected) : { label: "", hours: null };
-    const effectiveMb =
-      Number(selected?.data_amount_mb ?? dataAmountMbFromName(selected?.provider_name || "")) ||
-      Number(fd.get("dataAmountMb")) ||
-      0;
-    const effectiveValidity = selectedValidity.label || String(fd.get("validity") || "");
-
-    startSave(async () => {
-      const result = await saveDataBundle({
-        name: String(fd.get("name")),
-        network,
-        category,
-        dataAmountMb: effectiveMb,
-        validity: effectiveValidity,
-        providerCatalogueItemId: selected?.id ?? null,
-        providerId: selected?.provider_id ?? null,
-        providerProductCode: selected?.provider_product_code ?? null,
-        providerCost: selected?.provider_cost ?? 0,
-        fallbackProviderId: selectedFallbackOffer?.provider_id ?? null,
-        fallbackCatalogueItemId: selectedFallbackOffer?.id ?? null,
-        fallbackProductCode: selectedFallbackOffer?.provider_product_code ?? null,
-        fallbackCost: selectedFallbackOffer?.provider_cost ?? 0,
-        sellingPrice: Number(retail),
-        cashbackAmount: Number(cashback) || 0,
-        placement: String(fd.get("placement")),
-        badge: String(fd.get("badge")) || null,
-        status: String(fd.get("status")),
-      });
-      setNotice({ tone: result.ok ? "success" : "error", text: result.message });
-      if (result.ok) {
-        setStudioOpen(false);
-        setSelectedId("");
-        setRetail("");
-        setMargin("");
-        setCashback("0");
-        setFallbackProviderId("");
-        setFallbackOfferId("");
-        form.reset();
-        router.refresh();
       }
     });
   }
@@ -769,7 +523,6 @@ export default function DataBundlesWorkspace({
   }
 
   const activeBundleCount = bundles.filter((b) => b.status === "active").length;
-  const studioNetProfit = Number(retail || 0) - cost - Number(cashback || 0);
   const editNetProfit = Number(editRetail || 0) - editCost - Number(editCashback || 0);
 
   return (
@@ -1099,6 +852,16 @@ export default function DataBundlesWorkspace({
                             >
                               <AdminIcon name="pencil" />
                             </button>
+                            <button
+                              type="button"
+                              className={styles.iconAction}
+                              disabled={opPending && busyBundleId === bundle.id}
+                              aria-label="Delete bundle"
+                              data-tip="Delete bundle"
+                              onClick={() => setDeletingBundle(bundle)}
+                            >
+                              <AdminIcon name="trash" />
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -1178,6 +941,15 @@ export default function DataBundlesWorkspace({
                         aria-label="Edit bundle"
                       >
                         <AdminIcon name="pencil" />
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.iconAction}
+                        disabled={opPending && busyBundleId === bundle.id}
+                        aria-label="Delete bundle"
+                        onClick={() => setDeletingBundle(bundle)}
+                      >
+                        <AdminIcon name="trash" />
                       </button>
                     </div>
                   </div>
@@ -1457,568 +1229,19 @@ export default function DataBundlesWorkspace({
         </div>
       ) : null}
 
-      {/* ADD BUNDLE STUDIO MODAL */}
-      {studioOpen ? (() => {
-        const netTheme: Record<string, { label: string; dot: string; activePill: string; tile: string }> = {
-          mtn: {
-            label: "MTN",
-            dot: "bg-amber-400",
-            activePill: "border-amber-300 bg-amber-50 text-amber-800",
-            tile: "bg-amber-50 text-amber-700 border-amber-200",
-          },
-          airtel: {
-            label: "Airtel",
-            dot: "bg-rose-500",
-            activePill: "border-rose-300 bg-rose-50 text-rose-800",
-            tile: "bg-rose-50 text-rose-700 border-rose-200",
-          },
-          glo: {
-            label: "Glo",
-            dot: "bg-emerald-500",
-            activePill: "border-emerald-300 bg-emerald-50 text-emerald-800",
-            tile: "bg-emerald-50 text-emerald-700 border-emerald-200",
-          },
-          "9mobile": {
-            label: "9mobile",
-            dot: "bg-sky-500",
-            activePill: "border-sky-300 bg-sky-50 text-sky-800",
-            tile: "bg-sky-50 text-sky-700 border-sky-200",
-          },
-        };
-        const currentTheme = netTheme[network] ?? netTheme.mtn;
-        const studioRetailNum = Math.max(0, Number(retail) || 0);
-        const studioCashbackNum = Math.max(0, Number(cashback) || 0);
-        const studioPositiveNet = Math.max(0, studioNetProfit);
-        const studioSplitTotal = Math.max(1, cost + studioCashbackNum + studioPositiveNet);
-        const studioMarginPct = studioRetailNum > 0 ? ((studioNetProfit / studioRetailNum) * 100).toFixed(1) : "0.0";
-
-        const offerTier = (name: string) => {
-          if (/corporate/i.test(name)) return { label: "Corporate", cls: "bg-a-primary-soft text-primary" };
-          if (/sme2/i.test(name)) return { label: "SME2", cls: "bg-sky-50 text-sky-700" };
-          if (/sme/i.test(name)) return { label: "SME", cls: "bg-sky-50 text-sky-700" };
-          if (/awoof/i.test(name)) return { label: "Awoof", cls: "bg-amber-50 text-amber-700" };
-          if (/gifting/i.test(name)) return { label: "Gifting", cls: "bg-emerald-50 text-emerald-700" };
-          if (/coupon/i.test(name)) return { label: "Coupon", cls: "bg-violet-50 text-violet-700" };
-          return null;
-        };
-
-        return (
-          <AdminModal
-            title="Add Data Bundle"
-            eyebrow={`${currentTheme.label} Catalogue`}
-            onClose={() => setStudioOpen(false)}
-            width={1080}
-            flush
-          >
-            <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:h-[min(640px,calc(100dvh-140px))] lg:grid-cols-[460px_minmax(0,1fr)] lg:overflow-hidden">
-              {/* LEFT PANE: NETWORK PILLS, PROVIDER & SUB-FILTERS */}
-              <div className="flex min-h-0 flex-col border-b border-a-line bg-zinc-50/50 lg:border-r lg:border-b-0">
-                <div className="space-y-3 border-b border-[color:var(--a-border)] bg-a-surface p-4">
-                  {/* Colorful Network Pills */}
-                  <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Network">
-                    {(["mtn", "airtel", "glo", "9mobile"] as const).map((netId) => {
-                      const t = netTheme[netId];
-                      const active = network === netId;
-                      return (
-                        <button
-                          key={netId}
-                          type="button"
-                          onClick={() => {
-                            setNetwork(netId);
-                            setOfferFilter("all");
-                            setSelectedId("");
-                            setFallbackOfferId("");
-                          }}
-                          className={cn(
-                            "inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] border text-[12px] font-semibold transition-all",
-                            active
-                              ? t.activePill
-                              : "border-a-line bg-a-surface text-zinc-600 hover:border-zinc-300 hover:text-zinc-900",
-                          )}
-                        >
-                          <span className={cn("size-1.5 rounded-full", t.dot)} />
-                          {t.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Provider Picker + Sync */}
-                  <div className="flex items-center gap-2">
-                    <div className="min-w-0 flex-1">
-                      <AdminSelect
-                        id="provider-select"
-                        value={providerId}
-                        searchable={providers.length > 7}
-                        searchPlaceholder="Search providers"
-                        placeholder="All providers"
-                        options={[
-                          { value: "", label: "All providers" },
-                          ...providers.map((provider) => ({
-                            value: provider.id,
-                            label: provider.name,
-                            description: provider.status,
-                          })),
-                        ]}
-                        onValueChange={(nextProviderId) => {
-                          setProviderId(nextProviderId);
-                          setOfferFilter("all");
-                          setSelectedId("");
-                          setQuery("");
-                        }}
-                      />
-                    </div>
-                    {selectedProvider ? (
-                      <button
-                        className={button.secondary}
-                        type="button"
-                        onClick={syncProvider}
-                        disabled={syncing}
-                        aria-label="Sync provider"
-                      >
-                        <AdminIcon name="refresh" className={cn(syncing && "animate-spin")} />
-                        {syncing ? "Syncing…" : "Sync"}
-                      </button>
-                    ) : null}
-                  </div>
-
-                  {/* Search + Offer Count Pill */}
-                  <div className="flex items-center gap-2">
-                    <label className={cn(styles.directorySearch, "!h-9 !w-auto flex-1")}>
-                      <AdminIcon name="search" />
-                      <input
-                        value={query}
-                        onChange={(event) => setQuery(event.target.value)}
-                        placeholder="Search size, SME, 30 days or code..."
-                      />
-                    </label>
-                    <span className="inline-flex h-9 min-w-10 shrink-0 items-center justify-center rounded-[8px] bg-a-primary-soft px-2.5 font-mono text-[11.5px] font-semibold text-primary tabular-nums">
-                      {visibleOffers.length}
-                    </span>
-                  </div>
-
-                  {/* Dynamic Provider Sub-Filter Tabs */}
-                  {offerFilterTabs.tabs.length > 1 ? (
-                    <div className="flex flex-wrap gap-1.5 pt-0.5" role="tablist" aria-label="Plan filters">
-                      {offerFilterTabs.tabs.map((tab) => {
-                        const isActive = activeOfferFilter === tab.id;
-                        return (
-                          <button
-                            key={tab.id}
-                            type="button"
-                            role="tab"
-                            aria-selected={isActive}
-                            onClick={() => setOfferFilter(tab.id)}
-                            className={cn(
-                              "inline-flex h-7 items-center gap-1.5 rounded-[7px] px-2.5 text-[11px] font-semibold transition-all",
-                              isActive
-                                ? "bg-primary text-white shadow-xs"
-                                : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-900",
-                            )}
-                          >
-                            <span>{tab.label}</span>
-                            <span
-                              className={cn(
-                                "font-mono text-[10px] tabular-nums",
-                                isActive ? "text-white/80" : "text-zinc-400",
-                              )}
-                            >
-                              {tab.count}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ) : null}
-                </div>
-
-                {/* Scrollable Supplier Offers */}
-                <div className="min-h-[240px] flex-1 space-y-2 overflow-y-auto p-3.5">
-                  {visibleOffers.length ? (
-                    visibleOffers.map((offer) => {
-                      const isSelected = selectedId === offer.id;
-                      const tier = offerTier(offer.provider_name);
-                      const val = getOfferValidity(offer).label || (offer.validity_hours ? `${offer.validity_hours}h` : "Standard");
-                      return (
-                        <button
-                          key={offer.id}
-                          type="button"
-                          onClick={() => chooseOffer(offer.id)}
-                          className={cn(
-                            "flex w-full items-center gap-3 rounded-[10px] border px-3 py-2.5 text-left transition-all",
-                            isSelected
-                              ? "border-primary/40 bg-a-primary-soft/60 shadow-xs"
-                              : "border-[color:var(--a-border)] bg-a-surface hover:border-zinc-300",
-                          )}
-                        >
-                          <span
-                            className={cn(
-                              "inline-flex h-9 min-w-12 shrink-0 items-center justify-center rounded-[8px] border px-1.5 font-mono text-[11px] font-bold tabular-nums",
-                              isSelected ? "border-primary/30 bg-primary text-white" : currentTheme.tile,
-                            )}
-                          >
-                            {dataLabel(offer)}
-                          </span>
-
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <strong className="block truncate text-[12.5px] font-semibold text-zinc-900">
-                              {offer.provider_name}
-                            </strong>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {tier ? (
-                                <span className={cn("rounded-[5px] px-1.5 py-0.5 text-[10px] font-semibold", tier.cls)}>
-                                  {tier.label}
-                                </span>
-                              ) : null}
-                              <span className="rounded-[5px] bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-zinc-600">
-                                {val}
-                              </span>
-                              <span className="font-mono text-[10px] text-zinc-400">
-                                #{offer.provider_product_code}
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="flex shrink-0 items-center gap-2">
-                            <span className="font-mono text-[12.5px] font-semibold text-zinc-900 tabular-nums">
-                              {money.format(offer.provider_cost)}
-                            </span>
-                            {isSelected ? (
-                              <span className="grid size-5 place-items-center rounded-full bg-primary text-white">
-                                <AdminIcon name="check" className="size-3" />
-                              </span>
-                            ) : null}
-                          </div>
-                        </button>
-                      );
-                    })
-                  ) : (
-                    <div className="flex h-full min-h-[180px] flex-col items-center justify-center gap-2 rounded-[10px] border border-dashed border-a-line bg-a-surface/70 p-6 text-center">
-                      <AdminIcon name="catalogue" className="size-6 text-zinc-400" />
-                      <strong className="text-[13px] font-semibold text-zinc-700">
-                        {providerId ? "No matching plans" : "No plans for filter"}
-                      </strong>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* RIGHT PANE: CONFIGURATION, ECONOMICS & SUBMIT */}
-              <form
-                key={selectedId || `unlinked-${network}`}
-                className="flex min-h-0 flex-col bg-a-surface"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  submit(event.currentTarget);
-                }}
-              >
-                <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
-                  {/* Selected Offer Spotlight */}
-                  {selected ? (() => {
-                    const offerValidity = getOfferValidity(selected);
-                    const offerMb = selected.data_amount_mb ?? dataAmountMbFromName(selected.provider_name);
-                    const tier = offerTier(selected.provider_name);
-                    return (
-                      <div className="rounded-[12px] border border-primary/20 bg-a-primary-soft/50 p-3.5">
-                        <input type="hidden" name="dataAmountMb" value={offerMb ?? ""} />
-                        <input
-                          type="hidden"
-                          name="validity"
-                          value={offerValidity.label || (selected.validity_hours ? `${selected.validity_hours / 24} days` : "")}
-                        />
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0 space-y-1.5">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className={cn("inline-flex items-center gap-1 rounded-[6px] border px-2 py-0.5 text-[10.5px] font-semibold", currentTheme.activePill)}>
-                                <span className={cn("size-1.5 rounded-full", currentTheme.dot)} />
-                                {currentTheme.label}
-                              </span>
-                              <span className="rounded-[6px] bg-a-surface px-2 py-0.5 font-mono text-[10.5px] font-semibold text-zinc-700">
-                                {dataLabel(selected)}
-                              </span>
-                              {tier ? (
-                                <span className={cn("rounded-[6px] px-2 py-0.5 text-[10.5px] font-semibold", tier.cls)}>
-                                  {tier.label}
-                                </span>
-                              ) : null}
-                              <span className="rounded-[6px] bg-a-surface px-2 py-0.5 font-mono text-[10.5px] text-zinc-500">
-                                {offerValidity.label || "Standard"}
-                              </span>
-                            </div>
-                            <strong className="block truncate text-[13.5px] font-semibold text-zinc-900">
-                              {selected.provider_name}
-                            </strong>
-                          </div>
-                          <div className="shrink-0 text-right">
-                            <span className="block font-mono text-[10px] font-semibold text-zinc-500 uppercase">Cost</span>
-                            <strong className="font-mono text-[15px] font-bold text-primary tabular-nums">
-                              {money.format(cost)}
-                            </strong>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })() : (
-                    <div className="flex items-center gap-3 rounded-[12px] border border-dashed border-a-line bg-zinc-50/70 px-4 py-3 text-[12.5px] font-medium text-zinc-500">
-                      <span className={cn("grid size-8 shrink-0 place-items-center rounded-full border", currentTheme.tile)}>
-                        <AdminIcon name="wifi" className="size-4" />
-                      </span>
-                      <span>Pick a {currentTheme.label} supplier offer on the left to link pricing & plan specs.</span>
-                    </div>
-                  )}
-
-                  {/* Name & Category */}
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div className={styles.fieldGroup}>
-                      <label className={styles.inputLabel}>Bundle Name</label>
-                      <input
-                        name="name"
-                        required
-                        defaultValue={
-                          selected
-                            ? `${currentTheme.label.toUpperCase()} ${dataLabel(selected)} ${getOfferValidity(selected).label || "Data"}`
-                            : ""
-                        }
-                        placeholder={`e.g. ${currentTheme.label} 5GB Weekly`}
-                      />
-                    </div>
-
-                    <div className={styles.fieldGroup}>
-                      <label className={styles.inputLabel}>
-                        Duration Group <span className={styles.requiredMark}>*</span>
-                      </label>
-                      <AdminSelect
-                        key={`${network}-${selected?.id || "none"}`}
-                        name="category"
-                        defaultValue={
-                          selected
-                            ? inferCategoryFromValidity(
-                                getOfferValidity(selected).label,
-                                getOfferValidity(selected).hours,
-                                categoriesForNetwork,
-                              )
-                            : ""
-                        }
-                        placeholder="Select group"
-                        options={categoriesForNetwork.map((category) => ({
-                          value: category.slug,
-                          label: category.name,
-                        }))}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Economics & Pricing */}
-                  <div className="space-y-3 rounded-[12px] border border-a-line bg-zinc-50/50 p-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <span className="font-mono text-[10.5px] font-semibold tracking-wider text-zinc-400 uppercase">
-                          Pricing Breakdown
-                        </span>
-                        <strong className="block text-[20px] leading-tight font-semibold tracking-[-0.03em] text-zinc-950 tabular-nums">
-                          {retail ? money.format(studioRetailNum) : "₦0"}
-                        </strong>
-                      </div>
-                      <span
-                        className={cn(
-                          "inline-flex items-center gap-1 rounded-[7px] px-2.5 py-1 font-mono text-[11.5px] font-semibold tabular-nums",
-                          studioNetProfit < 0
-                            ? "bg-rose-50 text-rose-700"
-                            : retail
-                              ? "bg-emerald-50 text-emerald-700"
-                              : "bg-zinc-100 text-zinc-500",
-                        )}
-                      >
-                        {retail
-                          ? `${studioNetProfit >= 0 ? "+" : ""}${money.format(studioNetProfit)} net · ${studioMarginPct}%`
-                          : "Enter price"}
-                      </span>
-                    </div>
-
-                    <div className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full bg-zinc-200/70">
-                      {cost > 0 ? (
-                        <span className="h-full rounded-full bg-zinc-400 transition-all" style={{ width: `${(cost / studioSplitTotal) * 100}%` }} />
-                      ) : null}
-                      {studioCashbackNum > 0 ? (
-                        <span className="h-full rounded-full bg-amber-500 transition-all" style={{ width: `${(studioCashbackNum / studioSplitTotal) * 100}%` }} />
-                      ) : null}
-                      {studioPositiveNet > 0 ? (
-                        <span className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${(studioPositiveNet / studioSplitTotal) * 100}%` }} />
-                      ) : null}
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                      <div className={styles.fieldGroup}>
-                        <label className={styles.inputLabel}>Selling Price</label>
-                        <div className="flex h-10 items-center gap-1.5 rounded-[8px] border border-a-line bg-a-surface px-3 focus-within:border-primary/40">
-                          <span className="font-mono text-[12px] text-zinc-400">₦</span>
-                          <input
-                            type="number"
-                            min={cost}
-                            step="0.01"
-                            value={retail}
-                            style={{ border: "none", background: "transparent", padding: 0, height: "100%", boxShadow: "none" }}
-                            onChange={(event) => {
-                              const val = event.target.value;
-                              setRetail(val);
-                              if (cost && Number(val) >= cost) setMargin(String(Number(val) - cost));
-                              else setMargin("");
-                            }}
-                            required
-                            placeholder="1500"
-                          />
-                        </div>
-                      </div>
-
-                      <div className={styles.fieldGroup}>
-                        <label className={styles.inputLabel}>Markup</label>
-                        <div className="flex h-10 items-center gap-1.5 rounded-[8px] border border-a-line bg-a-surface px-3 focus-within:border-primary/40">
-                          <span className="font-mono text-[12px] text-zinc-400">₦</span>
-                          <input
-                            type="number"
-                            min="0"
-                            step="1"
-                            value={margin}
-                            style={{ border: "none", background: "transparent", padding: 0, height: "100%", boxShadow: "none" }}
-                            onChange={(event) => setFromMargin(event.target.value)}
-                            disabled={!selected}
-                            placeholder={selected ? "100" : "—"}
-                          />
-                        </div>
-                      </div>
-
-                      <div className={styles.fieldGroup}>
-                        <label className={styles.inputLabel}>Cashback</label>
-                        <div className="flex h-10 items-center gap-1.5 rounded-[8px] border border-a-line bg-a-surface px-3 focus-within:border-primary/40">
-                          <span className="font-mono text-[12px] text-zinc-400">₦</span>
-                          <input
-                            type="number"
-                            min="0"
-                            step="1"
-                            value={cashback}
-                            style={{ border: "none", background: "transparent", padding: 0, height: "100%", boxShadow: "none" }}
-                            onChange={(event) => setCashback(event.target.value)}
-                            placeholder="0"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Visibility Segmented Pills & Merchandising */}
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div className={styles.fieldGroup}>
-                      <label className={styles.inputLabel}>Visibility</label>
-                      <input type="hidden" name="status" value={studioStatus} />
-                      <div className="grid h-10 grid-cols-3 gap-1 rounded-[8px] border border-[color:var(--a-border)] bg-zinc-100 p-1">
-                        {(
-                          [
-                            { value: "active", label: "Live", dot: "bg-emerald-500" },
-                            { value: "draft", label: "Draft", dot: "bg-amber-500" },
-                            { value: "disabled", label: "Off", dot: "bg-rose-500" },
-                          ] as const
-                        ).map((opt) => (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            onClick={() => setStudioStatus(opt.value)}
-                            className={cn(
-                              "inline-flex items-center justify-center gap-1 rounded-[6px] text-[11.5px] font-semibold transition-all",
-                              studioStatus === opt.value
-                                ? "bg-a-surface text-zinc-950 shadow-xs"
-                                : "text-zinc-500 hover:text-zinc-900",
-                            )}
-                          >
-                            <span className={cn("size-1.5 rounded-full", opt.dot)} />
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className={styles.fieldGroup}>
-                      <label className={styles.inputLabel}>Placement</label>
-                      <AdminSelect
-                        name="placement"
-                        defaultValue="none"
-                        options={[
-                          { value: "none", label: "Standard List" },
-                          { value: "home_quick", label: "Home Quick Row" },
-                          { value: "data_top", label: "Top Picks" },
-                          { value: "data_recommended", label: "Recommended" },
-                        ]}
-                      />
-                    </div>
-
-                    <div className={styles.fieldGroup}>
-                      <label className={styles.inputLabel}>Badge</label>
-                      <input name="badge" placeholder="Hot, Best Value…" />
-                    </div>
-                  </div>
-
-                  {/* Failover Route */}
-                  <div className="grid grid-cols-1 gap-3 rounded-[10px] border border-[color:var(--a-border)] bg-zinc-50/50 p-3 sm:grid-cols-5">
-                    <div className={cn(styles.fieldGroup, "sm:col-span-2")}>
-                      <label className={styles.inputLabel}>Failover Provider</label>
-                      <AdminSelect
-                        value={fallbackProviderId}
-                        onValueChange={(val) => {
-                          setFallbackProviderId(val);
-                          setFallbackOfferId("");
-                        }}
-                        placeholder="Optional"
-                        options={[
-                          { value: "", label: "None" },
-                          ...providers
-                            .filter((p) => p.id !== selected?.provider_id)
-                            .map((p) => ({ value: p.id, label: p.name, description: p.status })),
-                        ]}
-                      />
-                    </div>
-                    <div className={cn(styles.fieldGroup, "sm:col-span-3")}>
-                      <label className={styles.inputLabel}>Failover Plan</label>
-                      <AdminSelect
-                        value={fallbackOfferId}
-                        searchable
-                        searchPlaceholder="Search fallback plan..."
-                        onValueChange={setFallbackOfferId}
-                        placeholder={fallbackProviderId ? "Choose plan" : "Pick provider first"}
-                        options={
-                          fallbackOffersForStudio.length > 0
-                            ? fallbackOffersForStudio.map((o) => ({
-                                value: o.id,
-                                label: formatOfferOptionLabel(o),
-                                description: `${money.format(o.provider_cost)} (${o.provider_product_code})`,
-                              }))
-                            : [{ value: "", label: "None" }]
-                        }
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <footer className="flex items-center justify-between gap-3 border-t border-a-line px-5 py-3.5 sm:px-6">
-                  <span className="font-mono text-[11px] text-zinc-400">
-                    {selected ? `${selected.provider_product_code} · ${money.format(cost)} cost` : "Ready to publish"}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      className={button.secondary}
-                      onClick={() => setStudioOpen(false)}
-                    >
-                      Cancel
-                    </button>
-                    <button className={button.primary} disabled={saving} type="submit">
-                      {saving ? "Saving…" : "Save Bundle"}
-                    </button>
-                  </div>
-                </footer>
-              </form>
-            </div>
-          </AdminModal>
-        );
-      })() : null}
+      {studioOpen ? (
+        <AddDataBundleModal
+          providers={providers}
+          offers={offers}
+          categories={categories}
+          onClose={() => setStudioOpen(false)}
+          onSaved={(message) => {
+            setStudioOpen(false);
+            setNotice({ tone: "success", text: message });
+            router.refresh();
+          }}
+        />
+      ) : null}
 
       {/* CENTERED EDIT BUNDLE MODAL */}
       {editingBundle ? (() => {
@@ -2561,6 +1784,17 @@ export default function DataBundlesWorkspace({
           </AdminModal>
         );
       })() : null}
+
+      {deletingBundle ? (
+        <AdminConfirm
+          title="Delete bundle?"
+          body={`${deletingBundle.name} will be permanently deleted. Past purchases are kept.`}
+          confirmLabel="Delete"
+          pending={opPending}
+          onConfirm={() => confirmDelete(deletingBundle)}
+          onCancel={() => setDeletingBundle(null)}
+        />
+      ) : null}
     </div>
   );
 }

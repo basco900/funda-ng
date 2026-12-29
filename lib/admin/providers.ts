@@ -46,8 +46,31 @@ export async function requeryProviderTransaction(transactionId: string) {
   const requestId = randomUUID();
   const reference = transaction.provider_reference || transaction.internal_reference;
   try {
-    const result = await vendor.requery(reference);
-    const nextStatus = result.status === "successful" ? "successful" : result.status === "failed" ? "failed" : "pending";
+    const result = await vendor.requery(reference, transaction.service_type);
+    const stored = (transaction.metadata ?? {}) as Record<string, unknown>;
+    const token = result.token ?? result.educationPins?.[0]?.pin ?? (typeof stored.token === "string" ? stored.token : null);
+    // Prepaid electricity and exam PINs are only delivered once the customer has the token itself.
+    const needsToken =
+      transaction.service_type === "education" ||
+      (transaction.service_type === "electricity" && stored.meterType !== "postpaid");
+    const nextStatus =
+      result.status === "failed" ? "failed" : result.status === "successful" && (!needsToken || token) ? "successful" : "pending";
+    if (needsToken && token && token !== stored.token) {
+      const { error: tokenError } = await client
+        .from("service_transactions")
+        .update({
+          metadata: {
+            ...stored,
+            token,
+            units: result.units ?? stored.units ?? null,
+            ...(result.educationPins?.length
+              ? { pins: result.educationPins.map((pin) => ({ ...pin, examBody: String(stored.examBody ?? pin.examBody) })) }
+              : {}),
+          },
+        })
+        .eq("id", transaction.id);
+      if (tokenError) throw new Error("The delivered token could not be saved.");
+    }
     const { data: lastAttempt } = await client.from("provider_attempts").select("attempt_number").eq("transaction_id", transaction.id).order("attempt_number", { ascending: false }).limit(1).maybeSingle();
     await client.from("provider_attempts").insert({
       transaction_id: transaction.id,
@@ -55,7 +78,7 @@ export async function requeryProviderTransaction(transactionId: string) {
       attempt_number: Number(lastAttempt?.attempt_number ?? 0) + 1,
       response_redacted: { message: result.message, providerReference: result.providerReference ?? null },
       latency_ms: Date.now() - started,
-      outcome: result.status === "successful" ? "successful" : result.status === "failed" ? "failed" : "processing",
+      outcome: nextStatus === "pending" ? "processing" : nextStatus,
       provider_reference: result.providerReference ?? null,
     });
     // Settle through the customer RPC so a failed outcome refunds the wallet (and success pays cashback).
@@ -118,7 +141,7 @@ export async function requeryProviderTransaction(transactionId: string) {
         destination: transaction.destination,
         network,
         serviceType: transaction.service_type,
-        token: result.token ?? null,
+        token: needsToken ? token : (result.token ?? null),
         units: result.units ?? null,
         status: nextStatus,
         message: result.message,

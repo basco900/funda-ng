@@ -188,7 +188,7 @@ export default function TransactionOperations({
         <div className="mt-5 rounded-[8px] border border-[color:var(--a-border)] bg-zinc-50/70 p-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block">
-              <span className="mb-1.5 block text-[11.5px] font-semibold tracking-wide text-zinc-500 uppercase">
+              <span className="mb-1.5 block text-[11.5px] font-semibold tracking-wide text-zinc-900 uppercase">
                 Provider reference
               </span>
               <input
@@ -200,7 +200,7 @@ export default function TransactionOperations({
               />
             </label>
             <label className="block">
-              <span className="mb-1.5 block text-[11.5px] font-semibold tracking-wide text-zinc-500 uppercase">
+              <span className="mb-1.5 block text-[11.5px] font-semibold tracking-wide text-zinc-900 uppercase">
                 Audit note
               </span>
               <input

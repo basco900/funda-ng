@@ -945,7 +945,7 @@
 }
 
 .fieldGroup label {
-  color: #4e5564;
+  color: var(--text-primary);
   font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;

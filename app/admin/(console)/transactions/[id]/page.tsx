@@ -86,7 +86,7 @@ export default async function TransactionDetailPage({ params }: { params: Promis
           <div>
             <dt className="text-[11px] font-medium tracking-wide text-zinc-500 uppercase">Product</dt>
             <dd className="mt-1 truncate text-[13.5px] font-semibold text-zinc-900">
-              {product?.name || transaction.service_type.toUpperCase()}
+              {product?.name || (typeof metadata.productName === "string" && metadata.productName) || transaction.service_type.toUpperCase()}
             </dd>
           </div>
           <div>

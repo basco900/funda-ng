@@ -1062,7 +1062,7 @@
 .productDrawer label > span,
 .inputLabel,
 .builderLabel {
-  color: var(--color-zinc-600);
+  color: var(--color-zinc-900);
   font-size: 12px;
   font-weight: 600;
 }

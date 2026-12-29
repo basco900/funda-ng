@@ -1,5 +1,6 @@
-import { verifyJambProfileCode } from "@/lib/services/routing";
 import { createClient } from "@/lib/supabase/server";
+import { ProviderRequestError } from "@/lib/test-engine/utils";
+import { verifyCustomer } from "@/lib/test-engine/verify-customer";
 
 export const runtime = "nodejs";
 
@@ -13,13 +14,19 @@ export async function POST(request: Request) {
     const profileCode = String(body.profileCode || "").trim();
     const examType = String(body.examType || "utme").trim();
 
-    if (!profileCode) {
-      return Response.json({ error: "Profile Code is required." }, { status: 400 });
+    if (!/^\d{10}$/.test(profileCode)) {
+      return Response.json({ error: "JAMB Profile Code must be exactly 10 digits." }, { status: 400 });
     }
 
-    const result = await verifyJambProfileCode(profileCode, examType);
-    return Response.json(result, { headers: { "Cache-Control": "no-store" } });
+    const customer = await verifyCustomer({ service: "education", provider: "jamb", number: profileCode, type: examType });
+    return Response.json(
+      { valid: true, candidateName: customer.name, profileCode, examType },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (error) {
+    if (error instanceof ProviderRequestError) {
+      return Response.json({ valid: false, error: error.message }, { status: error.definitive ? 422 : 503 });
+    }
     return Response.json(
       { error: error instanceof Error ? error.message : "Profile code verification failed." },
       { status: 500 }

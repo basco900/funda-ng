@@ -40,6 +40,8 @@ export default async function DataBundlesPage({
       .from("provider_catalogue_items")
       .select("id,provider_id,network_slug,provider_product_code,provider_name,data_amount_mb,validity_label,validity_hours,provider_cost,is_available,imported_at")
       .eq("service_type", "data")
+      // Suppliers park withdrawn plans at absurd prices (e.g. ₦2.5bn) instead of removing them.
+      .lt("provider_cost", 1_000_000)
       .order("provider_name"),
     client
       .from("service_products")
@@ -98,6 +100,8 @@ export default async function DataBundlesPage({
 
   const txRows = recentStatsTx ?? [];
   const providerNameMap = new Map((providers ?? []).map((p) => [p.id, p.name]));
+  // Plans left over from providers that no longer sell data cannot be purchased.
+  const sellableOffers = (offers ?? []).filter((offer) => providerNameMap.has(offer.provider_id));
 
   let revenue30d = 0;
   let supplierCost30d = 0;
@@ -160,7 +164,7 @@ export default async function DataBundlesPage({
   return (
     <DataBundlesWorkspace
       providers={providers ?? []}
-      offers={offers ?? []}
+      offers={sellableOffers}
       bundles={bundles ?? []}
       productOffers={productOffers ?? []}
       categories={categories ?? []}

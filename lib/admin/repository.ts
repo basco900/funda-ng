@@ -552,7 +552,7 @@ async function loadTransactions(pathname: string, input: AdminListQuery): Promis
   const queue = pathname.endsWith("/failed") ? ["failed"] : pathname.endsWith("/pending") ? ["initiated", "processing", "pending"] : null;
   const spec: ListSpec = {
     table: "service_transactions",
-    select: "id,user_id,internal_reference,service_type,destination,amount,status,provider_reference,product_id,provider_id,created_at",
+    select: "id,user_id,internal_reference,service_type,destination,amount,status,provider_reference,product_id,product_name:metadata->>productName,provider_id,created_at",
     order: "created_at",
     fixed: queue ? { column: "status", values: queue } : undefined,
     status: queue?.length === 1 ? undefined : { column: "status", label: "Status", known: queue ?? TRANSACTION_STATUSES },
@@ -589,7 +589,7 @@ async function loadTransactions(pathname: string, input: AdminListQuery): Promis
     rows: raw.map((row) => {
       const uid = typeof row.user_id === "string" ? row.user_id : "";
       const customerName = (uid && customerMap.get(uid)?.name) || "Customer";
-      const productName = typeof row.product_id === "string" ? productMap.get(row.product_id) : undefined;
+      const productName = typeof row.product_id === "string" ? productMap.get(row.product_id) : row.product_name;
       const providerName = typeof row.provider_id === "string" ? providerMap.get(row.provider_id) : undefined;
       return {
         id: String(row.id),
@@ -597,7 +597,7 @@ async function loadTransactions(pathname: string, input: AdminListQuery): Promis
         cells: {
           customer: customerName,
           reference: String(row.internal_reference),
-          service: productName || titleCase(String(row.service_type)),
+          service: (typeof productName === "string" && productName) || titleCase(String(row.service_type)),
           destination: String(row.destination ?? "—"),
           amount: formatAdminMoney(Number(row.amount)),
           status: titleCase(String(row.status)),

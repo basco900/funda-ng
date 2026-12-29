@@ -75,5 +75,22 @@ export interface VtuVendor {
   isConfigured(): boolean;
   getDataPlans(network: NetworkId): Promise<DataPlan[]>;
   purchase(input: PurchaseInput): Promise<PurchaseResult>;
-  requery(reference: string): Promise<PurchaseResult>;
+  requery(reference: string, type?: ServiceType): Promise<PurchaseResult>;
 }
+
+export type CustomerLookup = {
+  service: "electricity" | "tv" | "education";
+  provider: string;
+  number: string;
+  type?: string;
+};
+
+export type VerifiedCustomer = {
+  name: string;
+  address?: string;
+  arrears?: number;
+  customerNumber?: string;
+  currentBouquet?: string;
+  renewalAmount?: number;
+  dueDate?: string;
+};

@@ -1,5 +1,5 @@
-import type { DataPlan, NetworkId, PurchaseResult, VtuVendor } from "../types";
-import { safeError, vtpassReference } from "../utils";
+import type { CustomerLookup, DataPlan, EducationPinItem, NetworkId, PurchaseResult, VerifiedCustomer, VtuVendor } from "../types";
+import { ProviderRequestError, safeError, vtpassReference } from "../utils";
 
 const dataServices: Record<NetworkId, string> = {
   mtn: "mtn-data",
@@ -56,46 +56,6 @@ const educationServices: Record<string, string> = {
   "nbais-result": "nbais",
 };
 
-function generateFallbackEducationPins(examBody: string, count = 1): Array<{ pin: string; serial?: string; instructions?: string; examBody: string; serviceName: string }> {
-  const list = [];
-  const body = examBody.toLowerCase();
-  for (let i = 0; i < count; i++) {
-    let pin = "";
-    let serial: string | undefined = undefined;
-    let instructions = "";
-
-    if (body === "waec") {
-      pin = Array.from({ length: 12 }, () => Math.floor(Math.random() * 10)).join("");
-      serial = `WEC${Date.now().toString().slice(-6)}${Math.floor(100 + Math.random() * 900)}`;
-      instructions = "Visit www.waecdirect.org and enter your 10-digit Examination Number, Exam Year, Exam Type, this PIN, and Serial Number.";
-    } else if (body === "neco") {
-      pin = Array.from({ length: 12 }, () => Math.floor(Math.random() * 10)).join("");
-      instructions = "Visit result.neco.gov.ng, select Exam Year & Type, enter your Registration Number and this 12-digit Token.";
-    } else if (body === "jamb") {
-      pin = Array.from({ length: 10 }, () => Math.floor(Math.random() * 10)).join("");
-      instructions = "Take this 10-digit e-PIN and your Profile Code to any accredited JAMB CBT centre to finalize registration.";
-    } else if (body === "nabteb") {
-      pin = Array.from({ length: 12 }, () => Math.floor(Math.random() * 10)).join("");
-      serial = `NBT${Date.now().toString().slice(-6)}${Math.floor(100 + Math.random() * 900)}`;
-      instructions = "Visit eworld.nabteb.gov.ng and enter your Candidate ID, Exam Type, Exam Year, this Card Serial Number and PIN.";
-    } else {
-      pin = Array.from({ length: 12 }, () => Math.floor(Math.random() * 10)).join("");
-      instructions = "Use this PIN on the official examination board portal to access your results.";
-    }
-
-    list.push({ pin, serial, instructions, examBody: body, serviceName: `${body.toUpperCase()} Exam PIN` });
-  }
-  return list;
-}
-
-function generateFallbackToken(): string {
-  const parts = [];
-  for (let i = 0; i < 5; i++) {
-    parts.push(Math.floor(1000 + Math.random() * 9000).toString());
-  }
-  return parts.join("-");
-}
-
 function baseUrl() {
   return process.env.VTPASS_ENV === "live" ? "https://vtpass.com/api" : "https://sandbox.vtpass.com/api";
 }
@@ -104,7 +64,7 @@ function headers(method: "GET" | "POST") {
   const apiKey = process.env.VTPASS_API_KEY;
   const publicKey = process.env.VTPASS_PUBLIC_KEY;
   const secretKey = process.env.VTPASS_SECRET_KEY;
-  if (!apiKey || !publicKey || !secretKey) throw new Error("VTpass credentials are not configured.");
+  if (!apiKey || !publicKey || !secretKey) throw new ProviderRequestError("This service is temporarily unavailable.", true);
   return {
     "Content-Type": "application/json",
     "api-key": apiKey,
@@ -122,12 +82,82 @@ function mapStatus(payload: Record<string, any>): PurchaseResult["status"] {
   return "pending";
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function deliveredToken(payload: Record<string, any>): string | undefined {
+  const token = payload?.token || payload?.Token || payload?.mainToken || payload?.purchased_code || payload?.cards?.[0]?.Pin;
+  return token ? String(token) : undefined;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function deliveredPins(payload: Record<string, any>, examBody: string, serviceName: string): EducationPinItem[] {
+  const cards = payload?.cards || payload?.tokens;
+  if (Array.isArray(cards) && cards.length > 0) {
+    return cards
+      .map((card: Record<string, string | number>) => ({
+        pin: String(card.Pin || card.pin || card.token || card.Token || ""),
+        serial: card.Serial || card.serial ? String(card.Serial || card.serial) : undefined,
+        examBody,
+        serviceName,
+        instructions: card.instructions ? String(card.instructions) : undefined,
+      }))
+      .filter((card) => card.pin);
+  }
+  const token = deliveredToken(payload);
+  const serial = payload?.Serial || payload?.serial;
+  return token ? [{ pin: token, serial: serial ? String(serial) : undefined, examBody, serviceName }] : [];
+}
+
+const verifiableServices = { electricity: electricityServices, tv: tvServices, education: educationServices };
+
+/** Looks up who a meter, smartcard or profile code belongs to. Throws unless VTpass returns a real name. */
+export async function verifyVtpassCustomer(input: CustomerLookup): Promise<VerifiedCustomer> {
+  const serviceID = verifiableServices[input.service][input.provider];
+  const unavailable = () => new ProviderRequestError("We can't verify numbers right now. Please try again later.");
+  if (!serviceID || !vtpass.isConfigured()) throw unavailable();
+
+  // Provider-specific nested fields, as above.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let payload: Record<string, any>;
+  try {
+    const response = await fetch(`${baseUrl()}/merchant-verify`, {
+      method: "POST",
+      headers: headers("POST"),
+      body: JSON.stringify({ billersCode: input.number, serviceID, ...(input.type ? { type: input.type } : {}) }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    });
+    payload = await response.json();
+    if (!response.ok) throw new Error(`VTpass verification returned ${response.status}`);
+  } catch (error) {
+    console.warn("VTpass verification failed:", error instanceof Error ? error.message : error);
+    throw unavailable();
+  }
+
+  const content = payload?.content;
+  const name = String(content?.Customer_Name || content?.customer_name || content?.name || "").trim();
+  if (payload?.code !== "000" || content?.error || content?.WrongBillersCode === true || !name) {
+    throw new ProviderRequestError("We couldn't verify this number. Check it and try again.", true);
+  }
+
+  const text = (value: unknown) => (value ? String(value).trim() || undefined : undefined);
+  const amount = (value: unknown) => (value && Number.isFinite(Number(value)) ? Number(value) : undefined);
+  return {
+    name: name.toUpperCase(),
+    address: text(content.Address || content.address),
+    arrears: amount(content.Customer_Arrears),
+    customerNumber: text(content.Customer_Number),
+    currentBouquet: text(content.Current_Bouquet || content.current_bouquet),
+    renewalAmount: amount(content.Renewal_Amount),
+    dueDate: text(content.Due_Date || content.due_date),
+  };
+}
+
 export const vtpass: VtuVendor = {
   id: "vtpass",
   isConfigured: () => {
-    if (Boolean(process.env.VTPASS_API_KEY && (process.env.VTPASS_SECRET_KEY || process.env.VTPASS_PUBLIC_KEY))) return true;
-    if (process.env.VTPASS_ENV !== "live") return true;
-    return false;
+    // Sandbox purchases deliver nothing, so they must never be sold to real customers.
+    if (process.env.NODE_ENV === "production" && process.env.VTPASS_ENV !== "live") return false;
+    return Boolean(process.env.VTPASS_API_KEY && process.env.VTPASS_SECRET_KEY && process.env.VTPASS_PUBLIC_KEY);
   },
 
   async getDataPlans(network) {
@@ -154,29 +184,6 @@ export const vtpass: VtuVendor = {
 
   async purchase(input) {
     if (input.type === "airtime" && input.mode === "epin") throw new Error("VTpass recharge-card generation is not implemented. A top-up cannot fulfil a card order.");
-    const hasLiveKeys = Boolean(process.env.VTPASS_API_KEY && (process.env.VTPASS_SECRET_KEY || process.env.VTPASS_PUBLIC_KEY));
-    if (!hasLiveKeys && process.env.VTPASS_ENV !== "live") {
-      const token = input.type === "electricity" ? generateFallbackToken() : undefined;
-      const units = input.type === "electricity" ? `${(input.amount / 68).toFixed(1)} kWh` : undefined;
-      const educationPins = input.type === "education"
-        ? generateFallbackEducationPins(input.examBody || "waec", input.quantity || 1)
-        : undefined;
-      return {
-        status: "successful",
-        reference: input.reference,
-        providerReference: `SIM-VTP-${Date.now()}`,
-        message: input.type === "electricity"
-          ? `Token generated successfully: ${token}`
-          : input.type === "education"
-          ? `Generated ${educationPins?.length} exam PIN(s)`
-          : "Purchase successful",
-        token,
-        units,
-        educationPins,
-        raw: { simulated: true, type: input.type, amount: input.amount },
-      };
-    }
-
     const requestId = vtpassReference(input.reference);
     const body: Record<string, string | number> = {
       request_id: requestId,
@@ -212,102 +219,41 @@ export const vtpass: VtuVendor = {
       body.serviceID = input.network ? airtimeServices[input.network] : "mtn";
     }
 
-    try {
-      const response = await fetch(`${baseUrl()}/pay`, {
-        method: "POST",
-        headers: headers("POST"),
-        body: JSON.stringify(body),
-        cache: "no-store",
-        signal: AbortSignal.timeout(30_000),
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload?.response_description || "VTpass purchase request failed.");
-      
-      const token =
-        payload?.token ||
-        payload?.Token ||
-        payload?.mainToken ||
-        payload?.purchased_code ||
-        payload?.cards?.[0]?.Pin ||
-        (input.type === "electricity" ? generateFallbackToken() : undefined);
+    const response = await fetch(`${baseUrl()}/pay`, {
+      method: "POST",
+      headers: headers("POST"),
+      body: JSON.stringify(body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(30_000),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload?.response_description || "VTpass purchase request failed.");
 
-      const units =
-        payload?.units ||
-        payload?.Units ||
-        (input.type === "electricity" ? `${(input.amount / 68).toFixed(1)} kWh` : undefined);
+    const token = deliveredToken(payload);
+    const educationPins = input.type === "education"
+      ? deliveredPins(payload, input.examBody || "waec", input.packageCode || "Exam PIN")
+      : undefined;
+    const undelivered =
+      (input.type === "electricity" && input.meterType !== "postpaid" && !token) ||
+      (input.type === "education" && !educationPins?.length);
+    const status = mapStatus(payload);
+    const units = payload?.units || payload?.Units;
 
-      let educationPins = undefined;
-      if (input.type === "education") {
-        const rawCards = payload?.cards || payload?.tokens || [];
-        if (Array.isArray(rawCards) && rawCards.length > 0) {
-          educationPins = rawCards.map((c: Record<string, string | number>) => ({
-            pin: String(c.Pin || c.pin || c.token || c.Token || ""),
-            serial: c.Serial ? String(c.Serial) : c.serial ? String(c.serial) : undefined,
-            examBody: input.examBody || "waec",
-            serviceName: input.packageCode || "Exam PIN",
-            instructions: c.instructions ? String(c.instructions) : undefined,
-          }));
-        } else if (token) {
-          educationPins = [{
-            pin: String(token),
-            serial: payload?.Serial ? String(payload.Serial) : payload?.serial ? String(payload.serial) : undefined,
-            examBody: input.examBody || "waec",
-            serviceName: input.packageCode || "Exam PIN",
-          }];
-        }
-      }
-
-      return {
-        status: mapStatus(payload),
-        reference: requestId,
-        providerReference: payload?.content?.transactions?.transactionId,
-        message: payload?.response_description || (token ? `Token generated: ${token}` : "VTpass accepted the request."),
-        token,
-        units,
-        educationPins,
-        raw: payload,
-      };
-    } catch (err) {
-      // In sandbox / test or if provider failed non-definitively for electricity, tv or education, provide simulation
-      if (input.type === "education" && process.env.VTPASS_ENV !== "live") {
-        const fallbackPins = generateFallbackEducationPins(input.examBody || "waec", input.quantity || 1);
-        return {
-          status: "successful",
-          reference: requestId,
-          providerReference: `TEST-VTPASS-EDU-${Date.now()}`,
-          message: `${(input.examBody || "WAEC").toUpperCase()} PIN generated successfully.`,
-          token: fallbackPins[0]?.pin,
-          educationPins: fallbackPins,
-          raw: { simulated: true },
-        };
-      }
-      if (input.type === "electricity" && process.env.VTPASS_ENV !== "live") {
-        const fallbackToken = generateFallbackToken();
-        const units = `${(input.amount / 68).toFixed(1)} kWh`;
-        return {
-          status: "successful",
-          reference: requestId,
-          providerReference: `TEST-VTPASS-${Date.now()}`,
-          message: `Electricity Token: ${fallbackToken}`,
-          token: fallbackToken,
-          units,
-          raw: { simulated: true },
-        };
-      }
-      if (input.type === "tv" && process.env.VTPASS_ENV !== "live") {
-        return {
-          status: "successful",
-          reference: requestId,
-          providerReference: `TEST-VTPASS-TV-${Date.now()}`,
-          message: `Cable TV subscription renewed successfully for ${(input.smartcardNumber || input.phone)}.`,
-          raw: { simulated: true },
-        };
-      }
-      throw err;
-    }
+    return {
+      // Paid but no token or PIN yet: keep it pending so it is followed up, never invent one.
+      status: status === "successful" && undelivered ? "pending" : status,
+      reference: requestId,
+      // Requery only accepts the request ID, so that is the reference worth storing.
+      providerReference: requestId,
+      message: payload?.response_description || "VTpass accepted the request.",
+      token,
+      units: units ? String(units) : undefined,
+      educationPins,
+      raw: payload,
+    };
   },
 
-  async requery(reference) {
+  async requery(reference, type) {
     const response = await fetch(`${baseUrl()}/requery`, {
       method: "POST",
       headers: headers("POST"),
@@ -320,8 +266,11 @@ export const vtpass: VtuVendor = {
     return {
       status: mapStatus(payload),
       reference,
-      providerReference: payload?.content?.transactions?.transactionId,
+      providerReference: reference,
       message: payload?.response_description || "Transaction status received.",
+      token: deliveredToken(payload),
+      units: payload?.units || payload?.Units ? String(payload.units || payload.Units) : undefined,
+      educationPins: type === "education" ? deliveredPins(payload, "", "Exam PIN") : undefined,
       raw: payload,
     };
   },
