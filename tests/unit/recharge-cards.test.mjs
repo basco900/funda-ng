@@ -184,7 +184,7 @@ test("ordinary status tools cannot label an uncertain card order failed", async 
 
 test("route additions reject unsupported PIN adapters and ambiguous overlapping rules", async () => {
   const insert = "insert into airtime_provider_routes(network,mode,min_amount,max_amount,priority,primary_provider,discount_percentage,cashback_percentage,is_active) values('mtn','epin',100,2000,10,$1,2,0,true)";
-  await assert.rejects(db.query(insert,["vtpass"]),/supported PIN provider/);
+  await assert.rejects(db.query(insert,["smeplug"]),/supported PIN provider/);
   await db.query(insert,["maskawasub"]);
   await assert.rejects(db.query(insert,["maskawasub"]),/overlaps/);
 });

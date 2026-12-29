@@ -4,6 +4,7 @@ import { resolveCustomerMap } from "../../../../lib/admin/customer-directory";
 import { createAdminClient } from "../../../../lib/supabase/admin";
 import { loadServicePurchases, purchaseStatusFrom } from "../../../../lib/admin/purchases";
 import EducationWorkspace from "./education-workspace";
+import { isVendorId } from "@/lib/services/supplier-status";
 
 type TransactionRecord = ComponentProps<typeof EducationWorkspace>["recentTransactions"][number];
 
@@ -51,7 +52,7 @@ export default async function AdminEducationPage({ searchParams }: { searchParam
     <EducationWorkspace
       educationConfigs={educationConfigs ?? []}
       educationPackages={educationPackages ?? []}
-      providers={providers ?? []}
+      providers={(providers ?? []).filter((provider) => isVendorId(provider.slug))}
       recentTransactions={normalizedTx}
       purchaseFilter={purchaseFilter}
     />

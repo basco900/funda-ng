@@ -1,4 +1,13 @@
+import type { PlanHealthSnapshot } from "@/lib/services/plan-health";
+import type { PlanReport } from "@/lib/services/plan-report";
 import { dataAmountMbFromName, parsePlanValidity } from "@/lib/test-engine/plan-parser";
+
+export const networks = [
+  { value: "mtn", label: "MTN", color: "#eab308", fill: "#ffcb05", ink: "#2b2100" },
+  { value: "airtel", label: "Airtel", color: "#f43f5e", fill: "#e11d48" },
+  { value: "glo", label: "Glo", color: "#10b981", fill: "#0a7f4f" },
+  { value: "9mobile", label: "9mobile", color: "#0ea5e9", fill: "#0272b1" },
+] as const;
 
 export type Provider = { id: string; name: string; status: string; slug?: string };
 export type Offer = {
@@ -12,11 +21,79 @@ export type Offer = {
   validity_hours: number | null;
   provider_cost: number;
   is_available: boolean;
+  imported_at?: string | null;
+  /** False when the supplier lists the plan but has switched it off for Funda's account. */
+  on_account?: boolean | null;
+  /** False when the supplier is switched off or has no API keys, so no order can reach it. */
+  connected?: boolean;
+  report?: PlanReport;
 };
 export type Category = { network_slug: string; slug: string; name: string; sort_order: number };
+export type ProductProviderOffer = {
+  product_id: string;
+  provider_id: string;
+  provider_catalogue_item_id: string | null;
+  provider_product_code: string;
+  provider_cost: number;
+  priority: number;
+  status: string;
+  provider: { id?: string; name: string; slug?: string } | { id?: string; name: string; slug?: string }[] | null;
+};
+export type Bundle = {
+  id: string;
+  name: string;
+  network: string | null;
+  description: string | null;
+  provider_cost: number;
+  selling_price: number;
+  cashback_amount?: number | null;
+  status: string;
+  metadata?: { data_amount_mb?: number; category?: string; health?: Partial<PlanHealthSnapshot> } | null;
+  provider_id?: string | null;
+  provider_product_code?: string | null;
+  validity?: string | null;
+  provider: { id?: string; name: string } | { id?: string; name: string }[] | null;
+  placement: { surface: string; badge: string | null; is_active: boolean }[] | null;
+};
+
+export function pickOne<T>(value: T | T[] | null | undefined): T | null {
+  if (!value) return null;
+  return Array.isArray(value) ? (value[0] ?? null) : value;
+}
+
+/** The plan a bundle sells today, rebuilt from the bundle itself when its supplier no longer lists it. */
+export function bundlePlan(bundle: Bundle, offers: Offer[]): Offer {
+  const network = (bundle.network ?? "mtn").toLowerCase();
+  const providerId = bundle.provider_id ?? pickOne(bundle.provider)?.id ?? "";
+  const listed = offers.find(
+    (offer) =>
+      offer.network_slug === network &&
+      offer.provider_id === providerId &&
+      offer.provider_product_code === bundle.provider_product_code,
+  );
+  return (
+    listed ?? {
+      id: "",
+      provider_id: providerId,
+      network_slug: network,
+      provider_product_code: bundle.provider_product_code ?? "",
+      provider_name: bundle.name,
+      data_amount_mb: Number(bundle.metadata?.data_amount_mb) || null,
+      validity_label: bundle.validity ?? null,
+      validity_hours: null,
+      provider_cost: Number(bundle.provider_cost) || 0,
+      is_available: false,
+    }
+  );
+}
 
 export function offerSizeMb(offer: Offer): number {
   return Number(offer.data_amount_mb ?? dataAmountMbFromName(offer.provider_name) ?? 0);
+}
+
+/** The size as customers should read it, so social-only data is never sold as normal data. */
+export function bundleSizeLabel(offer: Offer): string {
+  return isSocialOnly(offer.provider_name) ? `${dataLabel(offer)} Social` : dataLabel(offer);
 }
 
 export function dataLabel(offer: Offer): string {
@@ -87,7 +164,8 @@ export function buildOfferSearchIndex(offer: Offer): string {
 }
 
 const planTypes: Array<[RegExp, string]> = [
-  [/\b(whatsapp|social|instagram|tiktok|youtube|facebook|opera)\b|yt\/ig/i, "Social"],
+  // Sold and switched off separately from ordinary corporate gifting.
+  [/corporate gifting 2\b/i, "Corporate Gifting 2"],
   [/corporate/i, "Corporate Gifting"],
   [/sme/i, "SME"],
   [/gifting/i, "Direct Gifting"],
@@ -96,7 +174,15 @@ const planTypes: Array<[RegExp, string]> = [
   [/data\s*share/i, "Data Share"],
 ];
 
+const socialApps = /\b(whatsapp|social|instagram|tiktok|youtube|facebook|opera|ayoba)\b|\b(ig|tt|yt|fb)\/(ig|tt|yt|fb)\b/i;
+
+/** Data that works only in social apps. Normal plans that add a social bonus do not count. */
+function isSocialOnly(name: string): boolean {
+  return socialApps.test(name.split(/\b(?:bonus|free|get)\b|\+/i)[0]);
+}
+
 function knownPlanType(name: string): string | undefined {
+  if (isSocialOnly(name)) return "Social";
   return planTypes.find(([pattern]) => pattern.test(name))?.[1];
 }
 
@@ -151,4 +237,22 @@ export function matchesOfferSearch(offer: Offer, query: string): boolean {
       ? sizeLabel(dataAmountMbFromName(term) ?? 0) === dataLabel(offer)
       : index.includes(term),
   );
+}
+
+/** Whether orders for this plan can reach a supplier that still sells it to Funda. */
+export function isSellable(offer: Offer): boolean {
+  return offer.connected !== false && offer.on_account !== false;
+}
+
+export type PlanStatus = { tone: "good" | "warn" | "bad" | "none"; icon: string; label: string };
+
+/** Whether a plan is likely to deliver, from the supplier's own switch and Funda's past orders. */
+export function planStatus(offer: Offer): PlanStatus {
+  const { on_account: onAccount, report } = offer;
+  if (offer.connected === false) return { tone: "bad", icon: "close", label: "Not Connected" };
+  if (onAccount === false) return { tone: "bad", icon: "close", label: "Switched Off" };
+  if (report?.typeRefusal) return { tone: "bad", icon: "close", label: "Refused" };
+  if (report?.last && !report.last.delivered) return { tone: "warn", icon: "alert", label: "Last Failed" };
+  if (report?.last) return { tone: "good", icon: "check", label: "Delivered" };
+  return { tone: "none", icon: "more", label: "Untested" };
 }

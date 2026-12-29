@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-
 export class ProviderRequestError extends Error {
   constructor(message: string, public readonly definitive = false) {
     super(message);
@@ -33,15 +31,6 @@ export function isNigerianPhone(value: string) {
 export function serviceReference(prefix = "test") {
   const stamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
   return `${prefix}_${stamp}_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
-}
-
-export function vtpassReference(seed: string) {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Africa/Lagos", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  }).formatToParts(new Date());
-  const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
-  const date = `${value("year")}${value("month")}${value("day")}${value("hour")}${value("minute")}`;
-  return `${date}${createHash("sha256").update(seed).digest("hex").slice(0, 12)}`;
 }
 
 export function safeError(error: unknown) {

@@ -26,6 +26,7 @@
 }
 
 .layout {
+  position: relative;
   display: grid;
   flex: 1;
   min-height: 0;
@@ -45,58 +46,11 @@
   gap: 14px;
   padding: 0 24px 20px;
 }
-.form .networks {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  padding: 4px;
-  border-radius: 10px;
-  background: var(--color-zinc-100);
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 3%);
-}
-.networkThumb {
-  position: absolute;
-  top: 4px;
-  bottom: 4px;
-  left: 4px;
-  width: calc((100% - 8px) / 4);
-  border: 1px solid color-mix(in srgb, var(--network) 38%, transparent);
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--network) 16%, var(--a-thumb));
-  box-shadow: 0 1px 3px rgb(0 0 0 / 7%);
-  transition: transform 300ms cubic-bezier(0.34, 1.3, 0.64, 1);
-}
-.networks label {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  height: 35px;
-  border-radius: 7px;
-  color: var(--color-zinc-500);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.networks label[data-active="true"] {
-  color: var(--color-zinc-900);
-}
-.networkDot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-}
-.networks input,
 .offer input {
   position: absolute;
   width: 1px;
   height: 1px;
   opacity: 0;
-}
-.networks label:has(:focus-visible) {
-  outline: 2px solid var(--a-primary);
-  outline-offset: 2px;
 }
 .search {
   display: flex;
@@ -307,7 +261,7 @@
 .typeTag[data-type="SME"] {
   --tone: #2563eb;
 }
-.typeTag[data-type="Corporate Gifting"] {
+.typeTag[data-type^="Corporate Gifting"] {
   --tone: #9333ea;
 }
 .typeTag[data-type="Direct Gifting"] {
@@ -370,6 +324,8 @@
 }
 .cost {
   flex-shrink: 0;
+  min-width: 62px;
+  text-align: right;
   font-size: 13px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -413,10 +369,10 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 11px;
-  height: 108px;
-  margin-bottom: 24px;
-  padding: 18px 20px;
+  gap: 8px;
+  height: 92px;
+  margin-bottom: 26px;
+  padding: 14px 18px;
   border: 1px solid color-mix(in srgb, var(--network) 40%, transparent);
   border-radius: 10px;
   background: linear-gradient(
@@ -472,16 +428,64 @@
   font-size: 12px;
   white-space: nowrap;
 }
-.planMeta > :last-child {
+.planSource {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.undo {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--a-surface);
+  color: var(--a-primary);
+  font: inherit;
+  font-weight: 600;
+}
+.currentTag {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--a-primary);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+.usedTag {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--color-zinc-100);
+  color: var(--color-zinc-700);
+  font-size: 11px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+.offer[data-locked] {
+  cursor: not-allowed;
+}
+.offer[data-locked]:hover {
+  background: transparent;
+}
+.offer[data-locked] :is(.size, .cost, .radio, .typeTag, .durationTag) {
+  opacity: 0.5;
+}
+.visibility > span {
+  display: block;
+  padding: 0 0 9px;
+  color: var(--color-zinc-900);
+  font-size: 12px;
+  font-weight: 500;
 }
 .form .fields {
   display: grid;
   gap: 24px;
 }
 /* Fade the controls, never their titles. */
-.form .fields:disabled :is(.field input, .priceInput, .markups) {
+.form .fields:disabled :is(.field input, .priceInput, .markups, [role="radiogroup"]) {
   opacity: 0.5;
 }
 .markups {
@@ -737,6 +741,41 @@
   min-width: 142px;
 }
 
+.status[data-tone="good"] {
+  --tone: #059669;
+}
+.status[data-tone="warn"] {
+  --tone: #d97706;
+}
+.status[data-tone="bad"] {
+  --tone: #dc2626;
+}
+.status {
+  --tone: var(--color-zinc-500);
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  width: 112px;
+  color: color-mix(in srgb, var(--tone) 75%, var(--color-zinc-900));
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.statusIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+  color: var(--tone);
+}
+.statusIcon svg {
+  width: 11px;
+  height: 11px;
+}
 @media (max-width: 760px) {
   .layout {
     display: block;
@@ -760,6 +799,18 @@
   .editor {
     overflow: visible;
   }
+  /* Editing starts from the bundle; swapping its plan comes second. */
+  .layout[data-editing] {
+    display: flex;
+    flex-direction: column;
+  }
+  .layout[data-editing] > * {
+    flex: none;
+  }
+  .layout[data-editing] > .editor {
+    order: -1;
+    border-bottom: 1px solid var(--a-border);
+  }
 }
 
 @media (max-width: 520px) {
@@ -780,7 +831,18 @@
     gap: 9px;
     padding: 13px 11px;
   }
+  .status {
+    width: auto;
+  }
+  .statusLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
   .cost {
+    min-width: 0;
     font-size: 12px;
   }
   .tags {
@@ -823,10 +885,6 @@
     padding-right: 16px;
     padding-left: 16px;
   }
-  .networks label {
-    gap: 4px;
-    font-size: 10px;
-  }
   .twoColumns {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -853,6 +911,7 @@
   .form *,
   .form *::before,
   .form *::after {
+    animation: none !important;
     transition: none !important;
   }
 }

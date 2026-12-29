@@ -9,9 +9,8 @@ import { dispatchPurchaseReceipt } from "../services/receipts";
 import { recordCouponRedemption } from "../services/routing";
 import { recordServiceBeneficiary } from "../services/beneficiaries";
 import { rechargePurchaseSnapshot } from "../services/recharge-cards";
+import { isVendorId } from "../services/supplier-status";
 import { refreshProductHealth } from "../services/plan-health";
-
-const providerIds = new Set<VendorId>(["vtpass", "smeplug", "pairgate", "maskawasub", "absvendor"]);
 
 export async function requeryProviderTransaction(transactionId: string) {
   const client = createAdminClient();
@@ -38,8 +37,8 @@ export async function requeryProviderTransaction(transactionId: string) {
     return { skipped: false, status: snapshot.status, manualRecovery: true };
   }
   const providerSlug = (Array.isArray(transaction.provider) ? transaction.provider[0]?.slug : (transaction.provider as { slug?: string } | null)?.slug);
-  if (!transaction.provider_id || !providerSlug || !providerIds.has(providerSlug as VendorId)) throw new Error("This transaction's provider does not support safe requery yet.");
-  const vendor = getVendor(providerSlug as VendorId);
+  if (!transaction.provider_id || !providerSlug || !isVendorId(providerSlug)) throw new Error("This transaction's provider does not support safe requery yet.");
+  const vendor = getVendor(providerSlug);
   if (!vendor.isConfigured()) throw new Error(`${providerSlug} is not configured for transaction requery.`);
 
   const started = Date.now();

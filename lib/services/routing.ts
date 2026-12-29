@@ -133,7 +133,7 @@ export async function resolveAirtimeRoute(
   if (mode === "epin") {
     return {
       primaryProvider: "maskawasub",
-      fallbackProvider: "vtpass",
+      fallbackProvider: null,
       discountPercentage: 2.0,
       cashbackPercentage: 0.0,
       source: "default",
@@ -141,13 +141,13 @@ export async function resolveAirtimeRoute(
   }
 
   const defaultByNetwork: Record<NetworkId, { primary: VendorId; fallback: VendorId; disc: number }> = {
-    mtn: { primary: "maskawasub", fallback: "smeplug", disc: 2.5 },
-    airtel: { primary: "maskawasub", fallback: "smeplug", disc: 2.5 },
-    glo: { primary: "maskawasub", fallback: "smeplug", disc: 3.0 },
-    "9mobile": { primary: "maskawasub", fallback: "smeplug", disc: 2.5 },
+    mtn: { primary: "maskawasub", fallback: "absvendor", disc: 2.5 },
+    airtel: { primary: "maskawasub", fallback: "absvendor", disc: 2.5 },
+    glo: { primary: "maskawasub", fallback: "absvendor", disc: 3.0 },
+    "9mobile": { primary: "maskawasub", fallback: "absvendor", disc: 2.5 },
   };
 
-  const def = defaultByNetwork[network] || { primary: "maskawasub", fallback: "smeplug", disc: 2.5 };
+  const def = defaultByNetwork[network] || { primary: "maskawasub", fallback: "absvendor", disc: 2.5 };
   return {
     primaryProvider: def.primary,
     fallbackProvider: def.fallback,
@@ -235,8 +235,8 @@ export async function resolveElectricityConfig(discoCode: string): Promise<Elect
       discoCode: cleanCode,
       discoName: defaultDisco.discoName,
       coverageArea: defaultDisco.coverageArea,
-      primaryProvider: "vtpass",
-      fallbackProvider: "maskawasub",
+      primaryProvider: "maskawasub",
+      fallbackProvider: "absvendor",
       supportsPrepaid: true,
       supportsPostpaid: true,
       convenienceFee: 100,

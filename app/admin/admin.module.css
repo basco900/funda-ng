@@ -416,53 +416,6 @@
   color: var(--a-primary);
 }
 
-/* Filter chips (Jobly's notification filters). */
-.filterPillRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.categoryFilterPill {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--a-radius-control);
-  background: color-mix(in srgb, var(--color-zinc-100) 80%, transparent);
-  color: var(--color-zinc-600);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: capitalize;
-  cursor: pointer;
-  transition: background-color 150ms ease, color 150ms ease;
-}
-
-.categoryFilterPill:hover {
-  background: color-mix(in srgb, var(--color-zinc-200) 70%, transparent);
-  color: var(--color-zinc-900);
-}
-
-.categoryFilterPill[data-active="true"] {
-  background: var(--a-primary);
-  color: #ffffff;
-}
-
-.categoryFilterPill .countPill {
-  min-width: 0;
-  padding: 0;
-  background: transparent;
-  color: var(--color-zinc-400);
-}
-
-.categoryFilterPill[data-active="true"] .countPill {
-  color: color-mix(in srgb, #ffffff 70%, transparent);
-}
-
 /* ─── Tables (Jobly's list view) ───────────────────────────────────────── */
 
 .workspaceTableWrap,

@@ -44,7 +44,7 @@ export type Stat = {
   label: string;
   value: ReactNode;
   icon?: string;
-  tone?: "neutral" | "primary" | "emerald" | "amber" | "rose" | "accent";
+  tone?: "neutral" | "primary" | "emerald" | "amber" | "rose" | "sky" | "violet" | "accent";
   /** 0–100: draws a progress ring instead of the icon. */
   ring?: number;
   href?: string;
@@ -56,6 +56,8 @@ const STAT_TONES: Record<NonNullable<Stat["tone"]>, string> = {
   emerald: "bg-emerald-50 text-emerald-700",
   amber: "bg-amber-50 text-amber-700",
   rose: "bg-rose-50 text-rose-700",
+  sky: "bg-sky-50 text-sky-700",
+  violet: "bg-violet-50 text-violet-700",
   accent: "bg-a-accent-soft text-a-accent-ink",
 };
 

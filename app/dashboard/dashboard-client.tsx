@@ -1,5 +1,6 @@
 "use client";
 
+import { durationLabel } from "@/lib/test-engine/plan-parser";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -531,7 +532,7 @@ function parseBundleDisplay(product: LiveProduct) {
     product.featured || /1gb|2\.5gb|5gb|awoof|hot/i.test(name),
   );
   const isCheap = product.price <= 350 && !isHot;
-  const isValue = /monthly|30\s*days|10gb|15gb|20gb/i.test(name) && !isHot;
+  const isValue = /monthly|30\s*days|1\s*month|10gb|15gb|20gb/i.test(name) && !isHot;
 
   return {
     qtyNum,
@@ -2879,6 +2880,7 @@ export default function DashboardClient({
             type: "debit",
             amount: body.amount || activePayableAmount || 0,
             date: "Today",
+            createdAt: new Date().toISOString(),
             time: new Date().toLocaleTimeString("en-NG", {
               hour: "numeric",
               minute: "2-digit",
@@ -2891,11 +2893,7 @@ export default function DashboardClient({
                 ? `${tvOperator.toUpperCase()} • Decoder ${destination}`
                 : isEduPurchase
                   ? `${body.examName || eduExamBody.toUpperCase()} • ${selectedEduPackage?.name || "Exam PIN"}${eduProfileCode ? ` • ${eduProfileCode}` : ""}`
-                  : isEpinPurchase
-                    ? destination
-                    : destination
-                      ? formatNigerianPhone(destination.slice(1)) || destination
-                      : user.phone || "",
+                  : destination || user.phone || "",
             reference: body.reference || `FND-${Date.now()}`,
             cashback:
               body.cashback && body.cashback > 0
@@ -6011,13 +6009,13 @@ export default function DashboardClient({
                                   )}
                                 </div>
                                 <div className={styles.bundleRowSubRow}>
-                                  <span>{validity}</span>
+                                  <span>{durationLabel(validity)}</span>
                                   <span className={styles.bundleDotSep}>•</span>
                                   <span>
                                     {isOutage
                                       ? "Temporarily unavailable"
                                       : healthStatus === "degraded"
-                                        ? "Route unstable"
+                                        ? "May fail"
                                         : "Instant 4G/5G delivery"}
                                   </span>
                                 </div>

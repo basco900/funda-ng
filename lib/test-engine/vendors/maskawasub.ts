@@ -79,6 +79,7 @@ function plansForNetwork(payload: any, network: NetworkId): Record<string, any>[
 
 export const maskawasub: VtuVendor = {
   id: "maskawasub",
+  services: ["data", "airtime", "electricity"],
   isConfigured: () => {
     return Boolean(process.env.MASKAWASUB_API_KEY || process.env.MASKAWASUB_API_TOKEN);
   },
@@ -106,6 +107,22 @@ export const maskawasub: VtuVendor = {
     return [];
   },
 
+  async getAccount() {
+    const payload = await call("/user/");
+    // Plans Maskawasub switches off stay in /network/ but disappear from this account list.
+    const planIds = new Set<string>();
+    for (const groups of Object.values((payload?.Dataplans ?? {}) as Record<string, Record<string, unknown>>)) {
+      for (const plans of Object.values(groups)) {
+        if (!Array.isArray(plans)) continue;
+        for (const plan of plans) planIds.add(String(plan.dataplan_id ?? plan.id));
+      }
+    }
+    return {
+      balance: Number(String(payload?.user?.wallet_balance ?? "").replace(/[^0-9.]/g, "") || NaN),
+      planIds: planIds.size ? planIds : undefined,
+    };
+  },
+
   async purchase(input: PurchaseInput): Promise<PurchaseResult> {
     // Anything unhandled below would be sent as a data purchase.
     if (input.type === "education" || input.type === "tv") {
@@ -118,7 +135,8 @@ export const maskawasub: VtuVendor = {
 
     if (input.type === "electricity") {
       const discoKey = (input.disco || "ikedc").toLowerCase();
-      const discoId = MASKAWA_DISCO_IDS[discoKey] || 1;
+      const discoId = MASKAWA_DISCO_IDS[discoKey];
+      if (!discoId) throw new ProviderRequestError("This electricity company is temporarily unavailable.", true);
       const payload = await call("/billpayment/", {
         method: "POST",
         body: JSON.stringify({

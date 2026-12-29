@@ -23,7 +23,6 @@ registerHooks({
   },
 });
 
-const { vtpass } = await import("../../lib/test-engine/vendors/vtpass.ts");
 const { maskawasub } = await import("../../lib/test-engine/vendors/maskawasub.ts");
 
 const realFetch = globalThis.fetch;
@@ -35,15 +34,11 @@ const respond = (payload, status = 200) => {
     return new Response(JSON.stringify(payload), { status });
   };
 };
-const keys = { VTPASS_API_KEY: "k", VTPASS_PUBLIC_KEY: "p", VTPASS_SECRET_KEY: "s" };
 const power = { type: "electricity", amount: 500, phone: "08030000000", reference: "r", disco: "ikedc", meterNumber: "1111111111", meterType: "prepaid" };
 const exam = { type: "education", amount: 4000, phone: "08030000000", reference: "r", examBody: "waec", packageCode: "waec-result" };
-const delivered = { code: "000", content: { transactions: { status: "delivered", transactionId: "t" } } };
 
 beforeEach(() => {
   requests = [];
-  for (const key of Object.keys(keys)) delete process.env[key];
-  process.env.VTPASS_ENV = "sandbox";
   process.env.MASKAWASUB_API_KEY = "k";
   respond({});
 });
@@ -52,58 +47,25 @@ afterEach(() => {
   process.env = { ...realEnv };
 });
 
-for (const input of [power, exam, { ...power, type: "tv" }, { ...power, type: "airtime" }]) {
-  test(`VTpass without keys rejects ${input.type} definitively and sends nothing`, async () => {
-    assert.equal(vtpass.isConfigured(), false);
-    await assert.rejects(vtpass.purchase(input), (error) => error.definitive === true);
-    assert.equal(requests.length, 0);
-  });
-}
-
-test("VTpass sandbox is never sellable in production", () => {
-  Object.assign(process.env, keys, { NODE_ENV: "production" });
-  assert.equal(vtpass.isConfigured(), false);
-  process.env.VTPASS_ENV = "live";
-  assert.equal(vtpass.isConfigured(), true);
-});
-
-test("VTpass stays pending when a paid order has no token or PIN", async () => {
-  Object.assign(process.env, keys);
-  respond(delivered);
-  for (const input of [power, exam]) {
-    const result = await vtpass.purchase(input);
-    assert.equal(result.status, "pending");
-    assert.equal(result.token, undefined);
-    assert.equal(result.units, undefined);
-    assert.equal(result.providerReference, result.reference);
-  }
-  assert.equal((await vtpass.purchase({ ...power, meterType: "postpaid" })).status, "successful");
-});
-
-test("VTpass passes through real tokens and PINs", async () => {
-  Object.assign(process.env, keys);
-  respond({ ...delivered, token: "1234-5678", units: "7.1" });
-  const electricity = await vtpass.purchase(power);
-  assert.deepEqual([electricity.status, electricity.token, electricity.units], ["successful", "1234-5678", "7.1"]);
-  assert.equal((await vtpass.requery("r", "electricity")).token, "1234-5678");
-  respond({ ...delivered, cards: [{ Serial: "S1", Pin: "999" }] });
-  const pins = await vtpass.purchase(exam);
-  assert.deepEqual([pins.status, pins.educationPins[0].pin, pins.educationPins[0].serial], ["successful", "999", "S1"]);
-});
-
-test("VTpass network and provider errors never become a sale", async () => {
-  Object.assign(process.env, keys);
-  respond({ response_description: "down" }, 500);
-  await assert.rejects(vtpass.purchase(power), (error) => !error.definitive);
-  respond({ code: "016", content: { transactions: { status: "failed" } } });
-  assert.equal((await vtpass.purchase(power)).status, "failed");
-});
-
 test("Maskawasub never turns exam or TV orders into data purchases", async () => {
   for (const type of ["education", "tv"]) {
     await assert.rejects(maskawasub.purchase({ ...exam, type }), (error) => error.definitive === true);
   }
   assert.equal(requests.length, 0);
+});
+
+test("Maskawasub refuses an electricity company it does not list instead of paying another one", async () => {
+  await assert.rejects(maskawasub.purchase({ ...power, disco: "aple" }), (error) => error.definitive === true);
+  assert.equal(requests.length, 0);
+});
+
+test("no supplier claims a service its adapter cannot deliver", async () => {
+  const { vendors } = await import("../../lib/test-engine/vendors/index.ts");
+  assert.deepEqual(Object.keys(vendors).sort(), ["absvendor", "maskawasub", "smeplug", "twinsdata"]);
+  for (const vendor of Object.values(vendors)) {
+    assert.ok(!vendor.services.includes("tv") && !vendor.services.includes("education"));
+  }
+  assert.ok(!vendors.smeplug.services.includes("electricity"));
 });
 
 test("Maskawasub electricity reports what the provider actually said", async () => {
@@ -123,30 +85,20 @@ test("Maskawasub electricity reports what the provider actually said", async () 
 const { verifyCustomer } = await import("../../lib/test-engine/verify-customer.ts");
 const meter = { service: "electricity", provider: "ikedc", number: "1111111111", type: "prepaid" };
 
-test("verification without keys fails and never calls VTpass", async () => {
-  for (const key of [...Object.keys(keys), "ABS_VENDOR_API_KEY", "ABSVENDOR_API_KEY"]) delete process.env[key];
-  respond({ code: "000", content: { Customer_Name: "Real Person" } });
+test("verification without keys fails and contacts nobody", async () => {
+  for (const key of ["ABS_VENDOR_API_KEY", "ABSVENDOR_API_KEY"]) delete process.env[key];
+  respond({ status: true, data: { customer_name: "Real Person" } });
   await assert.rejects(verifyCustomer(meter), /can't verify numbers right now/);
   assert.equal(requests.length, 0);
 });
 
-test("verification returns only what VTpass returned", async () => {
-  Object.assign(process.env, keys, { VTPASS_ENV: "live" });
-  respond({ code: "000", content: { Customer_Name: "Real Person" } });
-  const customer = await verifyCustomer(meter);
-  assert.equal(customer.name, "REAL PERSON");
-  assert.equal(customer.address, undefined);
-  assert.equal(customer.currentBouquet, undefined);
-});
-
-test("an unknown number or a nameless reply is rejected", async () => {
-  Object.assign(process.env, keys, { VTPASS_ENV: "live" });
-  for (const content of [{ error: "Invalid meter" }, { Customer_Name: "X", WrongBillersCode: true }, {}]) {
-    respond({ code: "000", content });
-    await assert.rejects(verifyCustomer(meter), (error) => error.definitive === true);
+test("smartcards and profile codes are refused, never guessed", async () => {
+  process.env.ABS_VENDOR_API_KEY = "k";
+  respond({ status: true, data: { customer_name: "Real Person" } });
+  for (const lookup of [{ service: "tv", provider: "dstv", number: "1" }, { service: "education", provider: "jamb", number: "1" }]) {
+    await assert.rejects(verifyCustomer(lookup), /can't verify numbers right now/);
   }
-  respond({}, 500);
-  await assert.rejects(verifyCustomer(meter), (error) => error.definitive === false);
+  assert.equal(requests.length, 0);
 });
 
 const { createHmac } = await import("node:crypto");
@@ -202,8 +154,7 @@ test("ABS Vendor sells airtime and electricity, and waits for the token", async 
   assert.equal((await absvendor.purchase({ ...bundle, type: "airtime", mode: "vtu" })).status, "pending");
 });
 
-test("ABS Vendor verifies meters when VTpass is not set up", async () => {
-  for (const key of Object.keys(keys)) delete process.env[key];
+test("ABS Vendor verifies meters", async () => {
   process.env.ABS_VENDOR_API_KEY = "k";
   respond({ status: true, data: { customer_name: "Real Person" } });
   assert.equal((await verifyCustomer(meter)).name, "REAL PERSON");
@@ -211,4 +162,54 @@ test("ABS Vendor verifies meters when VTpass is not set up", async () => {
   await assert.rejects(verifyCustomer(meter), (error) => error.definitive === true);
   respond({ status: true, data: {} });
   await assert.rejects(verifyCustomer(meter), (error) => error.definitive === false);
+});
+
+const { twinsdata } = await import("../../lib/test-engine/vendors/twinsdata.ts");
+const { dataAmountMbFromName, parsePlanValidity } = await import("../../lib/test-engine/plan-parser.ts");
+
+test("TwinsData's hand-typed plans get a readable size and duration", async () => {
+  process.env.TWINSDATA_API_KEY = "k";
+  const plan = (id, name, size, validity, network = "MTN") => ({ id, network, type: "SME", plan_type: "SME", name, size, validity, price: "1,480.00" });
+  respond({ success: true, data: { plans: [
+    plan(623, "SME 500 mb7days Mtn", "500MB", "7DAYS VALIDITY (500MB)"),
+    plan(809, "MTN 1.5 GB 2Days", "1.5", "2Days"),
+    plan(595, "Gifting plan", "3.5", "7DAYS VALIDITY"),
+    plan(570, "MTN data share", "2GB", "30 to 21days VALIDITY"),
+    plan(575, "Glo corporate", "1GB", "30 Days", "GLO"),
+  ] } });
+  const plans = await twinsdata.getDataPlans("mtn");
+  assert.deepEqual(
+    plans.map((p) => [p.id, dataAmountMbFromName(p.name), parsePlanValidity(p.name, p.validity).label, p.amount]),
+    [["623", 500, "7 Days", 1480], ["809", 1500, "2 Days", 1480], ["595", 3500, "7 Days", 1480], ["570", 2000, "21 Days", 1480]],
+  );
+});
+
+test("TwinsData only fails an order it clearly refused", async () => {
+  process.env.TWINSDATA_API_KEY = "k";
+  const order = { ...bundle, planId: "624" };
+  respond({ success: true, data: { transaction_id: "T1", status: "success" } });
+  assert.deepEqual(await twinsdata.purchase(order).then((r) => [r.status, r.providerReference]), ["successful", "T1"]);
+  respond({ success: true, data: { transaction_id: "T1", status: "processing" } });
+  assert.equal((await twinsdata.purchase(order)).status, "pending");
+  respond({ success: false, message: "Insufficient balance" }, 402);
+  await assert.rejects(twinsdata.purchase(order), (error) => error.definitive === true);
+  respond({ success: false, message: "Unavailable" }, 503);
+  await assert.rejects(twinsdata.purchase(order), (error) => error.definitive === false);
+  respond({ success: false, message: "Data purchase could not be completed at the moment. Your wallet has been refunded." }, 502);
+  await assert.rejects(twinsdata.purchase(order), (error) => error.definitive === true);
+  respond({ success: true });
+  assert.equal((await twinsdata.purchase({ ...power, disco: "aple", amount: 1000 })).status, "pending");
+  requests = [];
+  for (const type of ["education", "tv"]) await assert.rejects(twinsdata.purchase({ ...exam, type }), (error) => error.definitive === true);
+  assert.equal(requests.length, 0);
+});
+
+test("TwinsData requery finds the order by either reference and never fails an unknown one", async () => {
+  process.env.TWINSDATA_API_KEY = "k";
+  respond({ success: true, data: { transactions: [{ transaction_id: "T1", ref: "FND-1", status: "failed" }] } });
+  assert.equal((await twinsdata.requery("T1")).status, "failed");
+  assert.equal((await twinsdata.requery("FND-1")).status, "failed");
+  respond({ success: true, data: { transactions: [{ transaction_id: "T3", reference: "FND-3", status: "refunded" }] } });
+  assert.equal((await twinsdata.requery("FND-3")).status, "failed");
+  await assert.rejects(twinsdata.requery("T2"), (error) => error.definitive === false);
 });

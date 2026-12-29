@@ -24,54 +24,60 @@ import {
   deleteDataBundle,
   runDataBundleHealthCheck,
   runProviderRequeryNow,
-  saveDataBundle,
   syncAllDataProviders,
   toggleDataBundleStatus,
 } from "../../actions";
-import type { HealthOverrideMode, PlanHealthSnapshot } from "../../../../../lib/services/plan-health";
 import AdminIcon from "../../admin-icon";
-import AdminSelect from "../../admin-select";
-import { AdminConfirm, AdminModal } from "../../admin-ui";
+import { AdminConfirm } from "../../admin-ui";
 import ExportAction from "../../export-action";
 import styles from "../../../admin.module.css";
-import AddDataBundleModal from "./add-data-bundle-modal";
+import DataBundleModal from "./data-bundle-modal";
 import {
+  bundlePlan,
   dataLabel,
-  formatOfferOptionLabel,
-  getOfferValidity,
+  networks,
   parseSearchTokens,
+  pickOne,
+  type Bundle,
   type Category,
   type Offer,
+  type ProductProviderOffer,
   type Provider,
 } from "./data-bundle-utils";
-import { dataAmountMbFromName } from "../../../../../lib/test-engine/plan-parser";
 
-type ProductProviderOffer = {
-  product_id: string;
-  provider_id: string;
-  provider_catalogue_item_id: string | null;
-  provider_product_code: string;
-  provider_cost: number;
-  priority: number;
-  status: string;
-  provider: { id?: string; name: string; slug?: string } | { id?: string; name: string; slug?: string }[] | null;
-};
-type Bundle = {
-  id: string;
-  name: string;
-  network: string | null;
-  description: string | null;
-  provider_cost: number;
-  selling_price: number;
-  cashback_amount?: number | null;
-  status: string;
-  metadata?: { data_amount_mb?: number; category?: string; health?: Partial<PlanHealthSnapshot> } | null;
-  provider_id?: string | null;
-  provider_product_code?: string | null;
-  validity?: string | null;
-  provider: { id?: string; name: string } | { id?: string; name: string }[] | null;
-  placement: { surface: string; badge: string | null; is_active: boolean }[] | null;
-};
+const durationTones: Array<[RegExp, string]> = [
+  [/dai|day/i, "#f59e0b"],
+  [/week/i, "#0ea5e9"],
+  [/month/i, "#10b981"],
+];
+
+function DurationDot({ name }: { name: string }) {
+  const tone = durationTones.find(([pattern]) => pattern.test(name))?.[1] ?? "#6366f1";
+  return (
+    <span className="inline-flex items-center gap-1.5 font-semibold capitalize" style={{ color: `color-mix(in srgb, ${tone} 55%, var(--color-zinc-900))` }}>
+      <span aria-hidden="true" className="size-[7px] rounded-full" style={{ background: tone }} />
+      {name}
+    </span>
+  );
+}
+
+/** The bundle's data size on its network's colour. */
+function SizeTile({ bundle, offers }: { bundle: Bundle; offers: Offer[] }) {
+  const network = networks.find((item) => item.value === bundle.network?.toLowerCase());
+  const color = network?.color ?? "var(--a-primary)";
+  return (
+    <span
+      className="grid h-11 w-[68px] shrink-0 place-items-center rounded-[9px] text-[14.5px] font-bold tracking-[-0.03em] tabular-nums"
+      style={{
+        background: `linear-gradient(135deg, color-mix(in srgb, ${color} 34%, var(--a-surface)), color-mix(in srgb, ${color} 16%, var(--a-surface)))`,
+        color: `color-mix(in srgb, ${color} 38%, var(--color-zinc-950))`,
+      }}
+    >
+      {dataLabel(bundlePlan(bundle, offers))}
+    </span>
+  );
+}
+
 type DataCoupon = {
   id: string;
   code: string;
@@ -114,11 +120,6 @@ const EMPTY_ANALYTICS: DataAnalyticsSummary = {
 
 const money = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 });
 
-function pickOne<T>(value: T | T[] | null | undefined): T | null {
-  if (!value) return null;
-  return Array.isArray(value) ? (value[0] ?? null) : value;
-}
-
 export default function DataBundlesWorkspace({
   providers,
   offers,
@@ -157,24 +158,12 @@ export default function DataBundlesWorkspace({
   const [tableStatus, setTableStatus] = useState("");
   const statusOptions = useMemo(() => statusOptionsFrom(bundles, (bundle) => bundle.status), [bundles]);
 
-  // Edit Drawer state
   const [editingBundle, setEditingBundle] = useState<Bundle | null>(null);
-  const [editRetail, setEditRetail] = useState("");
-  const [editMargin, setEditMargin] = useState("");
-  const [editCashback, setEditCashback] = useState("0");
-  const [editStatus, setEditStatus] = useState<"active" | "draft" | "disabled">("draft");
-  const [editProviderId, setEditProviderId] = useState("");
-  const [editOfferId, setEditOfferId] = useState("");
-  const [editFallbackProviderId, setEditFallbackProviderId] = useState("");
-  const [editFallbackOfferId, setEditFallbackOfferId] = useState("");
-  const [editHealthOverride, setEditHealthOverride] = useState<HealthOverrideMode>("auto");
-  const [editAdvisoryNote, setEditAdvisoryNote] = useState("");
 
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [busyTxId, setBusyTxId] = useState<string | null>(null);
   const [busyBundleId, setBusyBundleId] = useState<string | null>(null);
   const [deletingBundle, setDeletingBundle] = useState<Bundle | null>(null);
-  const [saving, startSave] = useTransition();
   const [syncing, startSync] = useTransition();
   const [checkingHealth, startHealthCheck] = useTransition();
   const [opPending, startOp] = useTransition();
@@ -193,13 +182,7 @@ export default function DataBundlesWorkspace({
     return map;
   }, [productOffers]);
 
-  const publishedNetworks = [
-    { id: "all", label: "All Networks" },
-    { id: "mtn", label: "MTN" },
-    { id: "airtel", label: "Airtel" },
-    { id: "glo", label: "GLO" },
-    { id: "9mobile", label: "9mobile" },
-  ];
+  const publishedNetworks = [{ value: "all", label: "All" }, ...networks];
 
   const availableTableCategories = useMemo(() => {
     if (tableNetwork === "all") {
@@ -316,28 +299,6 @@ export default function DataBundlesWorkspace({
     });
   }
 
-  const availableEditOffers = useMemo(() => {
-    if (!editingBundle) return [];
-    const net = (editingBundle.network || "mtn").toLowerCase();
-    return offers.filter((o) => {
-      if ((o.network_slug || "").toLowerCase() !== net) return false;
-      if (editProviderId && o.provider_id !== editProviderId) return false;
-      return o.is_available;
-    });
-  }, [offers, editingBundle, editProviderId]);
-
-  const availableEditFallbackOffers = useMemo(() => {
-    if (!editingBundle || !editFallbackProviderId) return [];
-    const net = (editingBundle.network || "mtn").toLowerCase();
-    return offers.filter(
-      (o) => (o.network_slug || "").toLowerCase() === net && o.provider_id === editFallbackProviderId && o.is_available,
-    );
-  }, [offers, editingBundle, editFallbackProviderId]);
-
-  const activeEditOffer = useMemo(() => offers.find((o) => o.id === editOfferId), [offers, editOfferId]);
-  const activeEditFallbackOffer = useMemo(() => offers.find((o) => o.id === editFallbackOfferId), [offers, editFallbackOfferId]);
-  const editCost = activeEditOffer ? activeEditOffer.provider_cost : (editingBundle?.provider_cost || 0);
-
   function bundleHealthDisplay(bundle: Bundle) {
     const h = bundle.metadata?.health;
     const effective = h?.overrideStatus && h.overrideStatus !== "auto" ? h.overrideStatus : (h?.status ?? "unverified");
@@ -406,124 +367,12 @@ export default function DataBundlesWorkspace({
     });
   }
 
-  function openEditDrawer(bundle: Bundle) {
-    setEditingBundle(bundle);
-    setEditRetail(String(bundle.selling_price));
-    setEditCashback(String(Number(bundle.cashback_amount ?? 0)));
-    setEditStatus(
-      bundle.status === "active" || bundle.status === "disabled" ? bundle.status : "draft",
-    );
-    const health = bundle.metadata?.health;
-    setEditHealthOverride(health?.overrideStatus ?? "auto");
-    setEditAdvisoryNote(health?.customNotice ?? "");
-    const costVal = bundle.provider_cost || 0;
-    setEditMargin(bundle.selling_price >= costVal ? String(bundle.selling_price - costVal) : "");
-
-    const provider = pickOne(bundle.provider);
-    const initialProviderId = bundle.provider_id || provider?.id || "";
-    setEditProviderId(initialProviderId);
-
-    const matchedOffer = offers.find(
-      (o) =>
-        (o.network_slug || "").toLowerCase() === (bundle.network || "").toLowerCase() &&
-        (!initialProviderId || o.provider_id === initialProviderId) &&
-        (bundle.provider_product_code ? o.provider_product_code === bundle.provider_product_code : false),
-    );
-    setEditOfferId(matchedOffer?.id || "");
-
-    const activeRoutes = offersByProduct.get(bundle.id) ?? [];
-    const fallbackRoute = activeRoutes.find((r) => r.priority > 100 && r.provider_id !== initialProviderId) ?? activeRoutes[1];
-    if (fallbackRoute) {
-      setEditFallbackProviderId(fallbackRoute.provider_id);
-      const matchedFallback = offers.find(
-        (o) =>
-          o.id === fallbackRoute.provider_catalogue_item_id ||
-          (o.provider_id === fallbackRoute.provider_id && o.provider_product_code === fallbackRoute.provider_product_code),
-      );
-      setEditFallbackOfferId(matchedFallback?.id || "");
-    } else {
-      setEditFallbackProviderId("");
-      setEditFallbackOfferId("");
-    }
-  }
-
-  function handleEditProviderChange(newProviderId: string) {
-    setEditProviderId(newProviderId);
-    const net = (editingBundle?.network || "mtn").toLowerCase();
-    const providerOffers = offers.filter(
-      (o) => (o.network_slug || "").toLowerCase() === net && o.provider_id === newProviderId && o.is_available,
-    );
-    if (providerOffers.length > 0) {
-      const first = providerOffers[0];
-      setEditOfferId(first.id);
-      const m = Number(editMargin) >= 0 && editMargin !== "" ? Number(editMargin) : 0;
-      setEditRetail(String(first.provider_cost + m));
-    } else {
-      setEditOfferId("");
-    }
-  }
-
-  function handleEditOfferChange(newOfferId: string) {
-    setEditOfferId(newOfferId);
-    const offer = offers.find((o) => o.id === newOfferId);
-    if (offer) {
-      const m = Number(editMargin) >= 0 && editMargin !== "" ? Number(editMargin) : 0;
-      setEditRetail(String(offer.provider_cost + m));
-    }
-  }
-
-  function submitEdit(form: HTMLFormElement) {
-    if (!editingBundle) return;
-    const fd = new FormData(form);
-    const category = String(fd.get("category") || "").trim();
-    if (!category) {
-      setNotice({ tone: "error", text: "Please select a duration group." });
-      return;
-    }
-    startSave(async () => {
-      const selectedOffer = offers.find((o) => o.id === editOfferId);
-      const offerVal = selectedOffer ? getOfferValidity(selectedOffer) : null;
-      const finalCost = selectedOffer ? selectedOffer.provider_cost : (editingBundle.provider_cost || 0);
-      const finalDataAmountMb = selectedOffer
-        ? (selectedOffer.data_amount_mb || dataAmountMbFromName(selectedOffer.provider_name) || 0)
-        : (Number(editingBundle.metadata?.data_amount_mb) || 0);
-      const finalValidity = offerVal?.label || selectedOffer?.validity_label || (editingBundle.validity || "Standard");
-      const finalProductCode = selectedOffer ? selectedOffer.provider_product_code : (editingBundle.provider_product_code || null);
-      const finalProviderId = editProviderId || (selectedOffer?.provider_id ?? null) || editingBundle.provider_id || null;
-
-      const result = await saveDataBundle({
-        id: editingBundle.id,
-        name: String(fd.get("name")),
-        network: editingBundle.network || "mtn",
-        category,
-        dataAmountMb: finalDataAmountMb,
-        validity: finalValidity,
-        providerCatalogueItemId: selectedOffer?.id ?? null,
-        providerId: finalProviderId,
-        providerProductCode: finalProductCode,
-        providerCost: finalCost,
-        fallbackProviderId: activeEditFallbackOffer?.provider_id ?? null,
-        fallbackCatalogueItemId: activeEditFallbackOffer?.id ?? null,
-        fallbackProductCode: activeEditFallbackOffer?.provider_product_code ?? null,
-        fallbackCost: activeEditFallbackOffer?.provider_cost ?? 0,
-        sellingPrice: Number(editRetail),
-        cashbackAmount: Number(editCashback) || 0,
-        placement: String(fd.get("placement")),
-        badge: String(fd.get("badge")) || null,
-        advisoryNote: editAdvisoryNote.trim() || null,
-        healthOverride: editHealthOverride,
-        status: String(fd.get("status")),
-      });
-      setNotice({ tone: result.ok ? "success" : "error", text: result.message });
-      if (result.ok) {
-        setEditingBundle(null);
-        router.refresh();
-      }
-    });
+  function closeEditor() {
+    setStudioOpen(false);
+    setEditingBundle(null);
   }
 
   const activeBundleCount = bundles.filter((b) => b.status === "active").length;
-  const editNetProfit = Number(editRetail || 0) - editCost - Number(editCashback || 0);
 
   return (
     <div className="space-y-6 pb-12">
@@ -561,7 +410,7 @@ export default function DataBundlesWorkspace({
       <StatBand
         stats={[
           { label: "30d success rate", value: `${analytics.successRate}%`, ring: analytics.successRate },
-          { label: "30d sales volume", value: money.format(analytics.revenue30d), icon: "wallet", tone: "primary" },
+          { label: "30d sales volume", value: money.format(analytics.revenue30d), icon: "wallet", tone: "violet" },
           {
             label: "30d net profit",
             value: money.format(analytics.grossProfit30d),
@@ -570,7 +419,7 @@ export default function DataBundlesWorkspace({
           },
           analytics.pendingCount > 0
             ? { label: "Needs attention", value: analytics.pendingCount, icon: "clock", tone: "amber" }
-            : { label: "Active bundles", value: `${activeBundleCount}/${bundles.length}`, icon: "wifi", tone: "primary" },
+            : { label: "Active bundles", value: `${activeBundleCount}/${bundles.length}`, icon: "wifi", tone: "sky" },
         ]}
       />
 
@@ -637,18 +486,17 @@ export default function DataBundlesWorkspace({
       ) : null}
 
       {/* Main Workspace Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Segmented
-          label="Data bundle sections"
-          value={activeTab}
-          onChange={(value) => setActiveTab(value as "inventory" | "purchases" | "analytics")}
-          options={[
-            { value: "inventory", label: "Bundles", count: bundles.length },
-            { value: "purchases", label: "Purchases", count: recentPurchases.length },
-            { value: "analytics", label: "Analytics", count: analytics.totalOrders30d },
-          ]}
-        />
-      </div>
+      <Segmented
+        size="lg"
+        label="Data bundle sections"
+        value={activeTab}
+        onChange={(value) => setActiveTab(value as "inventory" | "purchases" | "analytics")}
+        options={[
+          { value: "inventory", label: "Bundles", icon: "wifi", count: bundles.length, color: "var(--a-primary)" },
+          { value: "purchases", label: "Purchases", icon: "transactions", count: recentPurchases.length, color: "#6366f1", fill: "#4f46e5" },
+          { value: "analytics", label: "Analytics", icon: "chart", color: "#0d9488", fill: "#0f766e" },
+        ]}
+      />
 
       {/* TAB 1: BUNDLE INVENTORY */}
       {activeTab === "inventory" ? (
@@ -669,6 +517,13 @@ export default function DataBundlesWorkspace({
                   />
                 </label>
                 <FilterPicker
+                  value={tableCategory === "all" ? "" : tableCategory}
+                  onChange={(value) => setTableCategory(value || "all")}
+                  options={availableTableCategories.map((cat) => ({ value: cat.slug, label: cat.name, count: getCategoryBundleCount(cat.slug) }))}
+                  allLabel="All durations"
+                  width={150}
+                />
+                <FilterPicker
                   value={tableStatus}
                   onChange={setTableStatus}
                   options={statusOptions}
@@ -687,49 +542,15 @@ export default function DataBundlesWorkspace({
               </div>
             </div>
 
-            <nav className={styles.segmentedTabs} aria-label="Network">
-              {publishedNetworks.map((net) => {
-                const count = getNetworkBundleCount(net.id);
-                return (
-                  <button
-                    key={net.id}
-                    type="button"
-                    data-active={tableNetwork === net.id}
-                    className={styles.networkUnderlineTab}
-                    onClick={() => {
-                      setTableNetwork(net.id);
-                      setTableCategory("all");
-                    }}
-                  >
-                    {net.label}
-                    <span className={styles.countPill}>{count}</span>
-                  </button>
-                );
-              })}
-            </nav>
-
-            <div className={styles.filterPillRow}>
-              <button
-                type="button"
-                data-active={tableCategory === "all"}
-                className={styles.categoryFilterPill}
-                onClick={() => setTableCategory("all")}
-              >
-                All
-              </button>
-              {availableTableCategories.map((cat) => (
-                <button
-                  key={cat.slug}
-                  type="button"
-                  data-active={tableCategory === cat.slug}
-                  className={styles.categoryFilterPill}
-                  onClick={() => setTableCategory(cat.slug)}
-                >
-                  {cat.name}
-                  <span className={styles.countPill}>{getCategoryBundleCount(cat.slug)}</span>
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label="Network"
+              value={tableNetwork}
+              onChange={(value) => {
+                setTableNetwork(value);
+                setTableCategory("all");
+              }}
+              options={publishedNetworks.map((net) => ({ ...net, count: getNetworkBundleCount(net.value) }))}
+            />
           </div>
 
           {/* Desktop Table */}
@@ -761,13 +582,16 @@ export default function DataBundlesWorkspace({
                     return (
                       <tr key={bundle.id}>
                         <td>
-                          <div className={styles.cellTitle}>
-                            <strong>{bundle.name}</strong>
-                            <small className="font-mono">
-                              {bundle.network?.toUpperCase() || "DATA"} · {categoryName}
-                              {bundle.provider_product_code ? ` · ${bundle.provider_product_code}` : ""}
-                              {placement?.is_active ? ` · ${placement.badge || placement.surface.replace("_", " ")}` : ""}
-                            </small>
+                          <div className="flex items-center gap-3.5">
+                            <SizeTile bundle={bundle} offers={offers} />
+                            <div className={styles.cellTitle}>
+                              <strong>{bundle.name}</strong>
+                              <small className="flex items-center gap-2">
+                                <DurationDot name={categoryName} />
+                                {bundle.provider_product_code ? <span className="font-mono">{bundle.provider_product_code}</span> : null}
+                                {placement?.is_active ? <span>{placement.badge || placement.surface.replace("_", " ")}</span> : null}
+                              </small>
+                            </div>
                           </div>
                         </td>
                         <td>
@@ -784,7 +608,9 @@ export default function DataBundlesWorkspace({
                             <strong>{money.format(bundle.selling_price)}</strong>
                             <small className="font-mono">
                               {cashbackAmt > 0 ? `+${money.format(cashbackAmt)} CB · ` : ""}
-                              {netProfit >= 0 ? `+${money.format(netProfit)}` : money.format(netProfit)} net
+                              <span className={cn("font-semibold", netProfit >= 0 ? "text-emerald-700" : "text-rose-700")}>
+                                {netProfit >= 0 ? `+${money.format(netProfit)}` : money.format(netProfit)} net
+                              </span>
                             </small>
                           </div>
                         </td>
@@ -848,7 +674,7 @@ export default function DataBundlesWorkspace({
                               className={styles.iconAction}
                               aria-label="Edit bundle"
                               data-tip="Edit bundle"
-                              onClick={() => openEditDrawer(bundle)}
+                              onClick={() => setEditingBundle(bundle)}
                             >
                               <AdminIcon name="pencil" />
                             </button>
@@ -937,7 +763,7 @@ export default function DataBundlesWorkspace({
                       <button
                         type="button"
                         className={styles.iconAction}
-                        onClick={() => openEditDrawer(bundle)}
+                        onClick={() => setEditingBundle(bundle)}
                         aria-label="Edit bundle"
                       >
                         <AdminIcon name="pencil" />
@@ -1152,8 +978,8 @@ export default function DataBundlesWorkspace({
         <div className="space-y-5">
           <StatBand
             stats={[
-              { label: "Total orders", value: analytics.totalOrders30d, icon: "transactions", tone: "neutral" },
-              { label: "Supplier cost", value: money.format(analytics.supplierCost30d), icon: "provider", tone: "neutral" },
+              { label: "Total orders", value: analytics.totalOrders30d, icon: "transactions", tone: "violet" },
+              { label: "Supplier cost", value: money.format(analytics.supplierCost30d), icon: "provider", tone: "sky" },
               { label: "Cashback paid", value: money.format(analytics.cashbackCost30d), icon: "gift", tone: "amber" },
               { label: "Promo discounts", value: money.format(analytics.discountCost30d), icon: "coupon", tone: "primary" },
             ]}
@@ -1229,561 +1055,22 @@ export default function DataBundlesWorkspace({
         </div>
       ) : null}
 
-      {studioOpen ? (
-        <AddDataBundleModal
+      {studioOpen || editingBundle ? (
+        <DataBundleModal
           providers={providers}
           offers={offers}
           categories={categories}
-          onClose={() => setStudioOpen(false)}
+          bundles={bundles}
+          bundle={editingBundle ?? undefined}
+          routes={editingBundle ? offersByProduct.get(editingBundle.id) : undefined}
+          onClose={closeEditor}
           onSaved={(message) => {
-            setStudioOpen(false);
+            closeEditor();
             setNotice({ tone: "success", text: message });
             router.refresh();
           }}
         />
       ) : null}
-
-      {/* CENTERED EDIT BUNDLE MODAL */}
-      {editingBundle ? (() => {
-        const netKey = (editingBundle.network || "mtn").toLowerCase();
-        const netStyles: Record<string, { label: string; dot: string; pill: string; tile: string; cardBg: string }> = {
-          mtn: {
-            label: "MTN",
-            dot: "bg-amber-400",
-            pill: "border-amber-200 bg-amber-50 text-amber-800",
-            tile: "border-amber-200 bg-amber-50 text-amber-700",
-            cardBg: "border-amber-200/80 bg-amber-50/35",
-          },
-          airtel: {
-            label: "Airtel",
-            dot: "bg-rose-500",
-            pill: "border-rose-200 bg-rose-50 text-rose-800",
-            tile: "border-rose-200 bg-rose-50 text-rose-700",
-            cardBg: "border-rose-200/80 bg-rose-50/35",
-          },
-          glo: {
-            label: "Glo",
-            dot: "bg-emerald-500",
-            pill: "border-emerald-200 bg-emerald-50 text-emerald-800",
-            tile: "border-emerald-200 bg-emerald-50 text-emerald-700",
-            cardBg: "border-emerald-200/80 bg-emerald-50/35",
-          },
-          "9mobile": {
-            label: "9mobile",
-            dot: "bg-sky-500",
-            pill: "border-sky-200 bg-sky-50 text-sky-800",
-            tile: "border-sky-200 bg-sky-50 text-sky-700",
-            cardBg: "border-sky-200/80 bg-sky-50/35",
-          },
-        };
-        const t = netStyles[netKey] ?? netStyles.mtn;
-        const editRetailNum = Math.max(0, Number(editRetail) || 0);
-        const editCashbackNum = Math.max(0, Number(editCashback) || 0);
-        const editMarginPct = editRetailNum > 0 ? ((editNetProfit / editRetailNum) * 100).toFixed(1) : "0.0";
-        const positiveNet = Math.max(0, editNetProfit);
-        const splitTotal = Math.max(1, editCost + editCashbackNum + positiveNet);
-        const costWidth = (editCost / splitTotal) * 100;
-        const cashbackWidth = (editCashbackNum / splitTotal) * 100;
-        const profitWidth = (positiveNet / splitTotal) * 100;
-        const activeCode = activeEditOffer?.provider_product_code || editingBundle.provider_product_code || "Unlinked";
-        const activeSize = activeEditOffer
-          ? dataLabel(activeEditOffer)
-          : editingBundle.metadata?.data_amount_mb
-            ? editingBundle.metadata.data_amount_mb >= 1000
-              ? `${editingBundle.metadata.data_amount_mb / 1000}GB`
-              : `${editingBundle.metadata.data_amount_mb}MB`
-            : "Data";
-        const activeValidity = activeEditOffer
-          ? getOfferValidity(activeEditOffer).label || editingBundle.validity || "Standard"
-          : editingBundle.validity || "Standard";
-
-        return (
-          <AdminModal
-            title={editingBundle.name}
-            eyebrow={`${t.label} · ${activeSize} · ${activeCode}`}
-            onClose={() => setEditingBundle(null)}
-            width={960}
-            flush
-          >
-            <form
-              className="flex max-h-[min(700px,calc(100dvh-96px))] min-h-0 flex-1 flex-col bg-a-surface"
-              onSubmit={(event) => {
-                event.preventDefault();
-                submitEdit(event.currentTarget);
-              }}
-            >
-              <div className="flex-1 space-y-5 overflow-y-auto p-6">
-                {/* Top Split: Economics & Diagnostics + Bundle Settings */}
-                <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-                  {/* Left: Carrier Identity, Economics & Health Diagnostics */}
-                  <div className={cn("flex flex-col justify-between gap-4 rounded-[12px] border p-5 lg:col-span-5", t.cardBg)}>
-                    <div className="space-y-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-[7px] border px-2.5 py-1 text-[11px] font-semibold", t.pill)}>
-                            <span className={cn("size-1.5 rounded-full", t.dot)} />
-                            {t.label}
-                          </span>
-                          <span className={cn("inline-flex items-center whitespace-nowrap rounded-[7px] border px-2.5 py-1 font-mono text-[11px] font-bold", t.tile)}>
-                            {activeSize}
-                          </span>
-                          <span className="whitespace-nowrap rounded-[7px] border border-[color:var(--a-border)] bg-a-surface px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-600">
-                            {activeValidity}
-                          </span>
-                        </div>
-                        <StatusBadge value={editStatus} size="sm" />
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <span className="block font-mono text-[10.5px] font-semibold tracking-wider text-zinc-500 uppercase">
-                          Customer Price
-                        </span>
-                        <div className="flex flex-wrap items-baseline justify-between gap-2.5">
-                          <strong className="text-[30px] leading-none font-semibold tracking-[-0.03em] text-zinc-950 tabular-nums">
-                            {money.format(editRetailNum)}
-                          </strong>
-                          <span
-                            className={cn(
-                              "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[8px] px-2.5 py-1 font-mono text-[11.5px] font-semibold tabular-nums",
-                              editNetProfit < 0
-                                ? "bg-rose-50 text-rose-700"
-                                : "bg-emerald-50 text-emerald-700",
-                            )}
-                          >
-                            {editNetProfit >= 0 ? "+" : ""}
-                            {money.format(editNetProfit)} ({editMarginPct}%)
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="space-y-3 rounded-[10px] border border-[color:var(--a-border)] bg-a-surface p-4">
-                      <div className="flex h-2 w-full gap-1 overflow-hidden rounded-full bg-zinc-100">
-                        {editCost > 0 ? (
-                          <span className="h-full rounded-full bg-zinc-400 transition-all" style={{ width: `${costWidth}%` }} />
-                        ) : null}
-                        {editCashbackNum > 0 ? (
-                          <span className="h-full rounded-full bg-amber-500 transition-all" style={{ width: `${cashbackWidth}%` }} />
-                        ) : null}
-                        {positiveNet > 0 ? (
-                          <span className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${profitWidth}%` }} />
-                        ) : null}
-                      </div>
-                      <div className="grid grid-cols-3 gap-3 font-mono">
-                        <div className="space-y-0.5">
-                          <span className="flex items-center gap-1.5 text-[10px] text-zinc-500 uppercase">
-                            <span className="size-1.5 rounded-full bg-zinc-400" />
-                            Cost
-                          </span>
-                          <span className="block truncate text-[12px] font-semibold text-zinc-800 tabular-nums">
-                            {money.format(editCost)}
-                          </span>
-                        </div>
-                        <div className="space-y-0.5">
-                          <span className="flex items-center gap-1.5 text-[10px] text-amber-700 uppercase">
-                            <span className="size-1.5 rounded-full bg-amber-500" />
-                            Cashback
-                          </span>
-                          <span className="block truncate text-[12px] font-semibold text-amber-700 tabular-nums">
-                            {money.format(editCashbackNum)}
-                          </span>
-                        </div>
-                        <div className="space-y-0.5 text-right">
-                          <span
-                            className={cn(
-                              "inline-flex items-center justify-end gap-1.5 text-[10px] uppercase",
-                              editNetProfit < 0 ? "text-rose-600" : "text-emerald-700",
-                            )}
-                          >
-                            <span className={cn("size-1.5 rounded-full", editNetProfit < 0 ? "bg-rose-500" : "bg-emerald-500")} />
-                            Net
-                          </span>
-                          <span
-                            className={cn(
-                              "block truncate text-[12px] font-semibold tabular-nums",
-                              editNetProfit < 0 ? "text-rose-600" : "text-emerald-700",
-                            )}
-                          >
-                            {money.format(editNetProfit)}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Plan Diagnostics Card */}
-                    {(() => {
-                      const hMeta = bundleHealthDisplay(editingBundle);
-                      const snap = editingBundle.metadata?.health;
-                      const detailText = snap?.lastError
-                        ? snap.lastError
-                        : snap?.catalogueAvailable === true
-                          ? "Active in live vendor catalogue"
-                          : snap?.catalogueAvailable === false
-                            ? "Missing from supplier sync"
-                            : hMeta.sub;
-                      return (
-                        <div className="space-y-2.5 rounded-[10px] border border-[color:var(--a-border)] bg-a-surface p-4">
-                          <div className="flex items-center justify-between gap-3">
-                            <span className={cn("inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[7px] px-2.5 py-1 text-[11.5px] font-semibold", hMeta.badgeClass)}>
-                              <span className={cn("size-1.5 rounded-full", hMeta.dotClass)} />
-                              {hMeta.label}
-                            </span>
-                            <button
-                              type="button"
-                              disabled={opPending && busyBundleId === editingBundle.id}
-                              onClick={() => runSingleHealthCheck(editingBundle.id)}
-                              className="shrink-0 whitespace-nowrap rounded-[8px] border border-primary/20 bg-primary/[0.08] px-3 py-1.5 text-[11.5px] font-semibold text-primary transition hover:bg-primary/[0.14] disabled:opacity-50"
-                            >
-                              {opPending && busyBundleId === editingBundle.id ? "Checking…" : "Run check"}
-                            </button>
-                          </div>
-                          {detailText ? (
-                            <p
-                              className={cn(
-                                "text-[11.5px] leading-relaxed",
-                                snap?.lastError ? "text-rose-700" : "text-zinc-500",
-                              )}
-                            >
-                              {detailText}
-                            </p>
-                          ) : null}
-                        </div>
-                      );
-                    })()}
-                  </div>
-
-                  {/* Right: Identity, Pricing & Visibility Controls */}
-                  <div className="space-y-4 rounded-[12px] border border-a-line bg-a-surface p-5 lg:col-span-7">
-                    <input type="hidden" name="status" value={editStatus} />
-
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
-                      <div className={cn(styles.fieldGroup, "sm:col-span-7")}>
-                        <label className={styles.inputLabel}>Bundle Name</label>
-                        <input name="name" defaultValue={editingBundle.name} required />
-                      </div>
-
-                      <div className={cn(styles.fieldGroup, "sm:col-span-5")}>
-                        <label className={styles.inputLabel}>
-                          Duration Group <span className={styles.requiredMark}>*</span>
-                        </label>
-                        <AdminSelect
-                          name="category"
-                          variant="compact"
-                          defaultValue={editingBundle.metadata?.category || ""}
-                          placeholder="Select group"
-                          options={categories
-                            .filter((c) => !editingBundle.network || c.network_slug.toLowerCase() === editingBundle.network.toLowerCase())
-                            .map((c) => ({ value: c.slug, label: c.name }))}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                      <div className={styles.fieldGroup}>
-                        <label className={styles.inputLabel}>Selling Price</label>
-                        <div className="flex h-10 items-center gap-2 rounded-[8px] border border-[color:var(--a-border)] bg-a-surface px-3.5 transition hover:border-zinc-300 focus-within:border-primary/40">
-                          <span className="shrink-0 font-mono text-[12px] text-zinc-400">₦</span>
-                          <input
-                            type="number"
-                            min={editCost}
-                            step="0.01"
-                            value={editRetail}
-                            style={{ border: "none", background: "transparent", padding: 0, height: "100%", boxShadow: "none", outline: "none" }}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setEditRetail(val);
-                              if (Number(val) >= editCost) setEditMargin(String(Number(val) - editCost));
-                              else setEditMargin("");
-                            }}
-                            required
-                          />
-                        </div>
-                      </div>
-
-                      <div className={styles.fieldGroup}>
-                        <label className={styles.inputLabel}>Markup</label>
-                        <div className="flex h-10 items-center gap-2 rounded-[8px] border border-[color:var(--a-border)] bg-a-surface px-3.5 transition hover:border-zinc-300 focus-within:border-primary/40">
-                          <span className="shrink-0 font-mono text-[12px] text-zinc-400">₦</span>
-                          <input
-                            type="number"
-                            min="0"
-                            step="1"
-                            value={editMargin}
-                            style={{ border: "none", background: "transparent", padding: 0, height: "100%", boxShadow: "none", outline: "none" }}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setEditMargin(val);
-                              if (Number(val) >= 0) setEditRetail(String(editCost + Number(val)));
-                            }}
-                            placeholder="100"
-                          />
-                        </div>
-                      </div>
-
-                      <div className={styles.fieldGroup}>
-                        <label className={styles.inputLabel}>Cashback</label>
-                        <div className="flex h-10 items-center gap-2 rounded-[8px] border border-[color:var(--a-border)] bg-a-surface px-3.5 transition hover:border-zinc-300 focus-within:border-primary/40">
-                          <span className="shrink-0 font-mono text-[12px] text-zinc-400">₦</span>
-                          <input
-                            type="number"
-                            min="0"
-                            step="1"
-                            value={editCashback}
-                            style={{ border: "none", background: "transparent", padding: 0, height: "100%", boxShadow: "none", outline: "none" }}
-                            onChange={(e) => setEditCashback(e.target.value)}
-                            placeholder="0"
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <div className={styles.fieldGroup}>
-                        <label className={styles.inputLabel}>Visibility</label>
-                        <div
-                          role="radiogroup"
-                          aria-label="Publishing status"
-                          className="grid h-10 grid-cols-3 gap-1 rounded-[8px] border border-[color:var(--a-border)] bg-zinc-100 p-1"
-                        >
-                          {(
-                            [
-                              { value: "active", label: "Live", dot: "bg-emerald-500" },
-                              { value: "draft", label: "Draft", dot: "bg-amber-500" },
-                              { value: "disabled", label: "Off", dot: "bg-rose-500" },
-                            ] as const
-                          ).map((opt) => {
-                            const selectedOpt = editStatus === opt.value;
-                            return (
-                              <button
-                                key={opt.value}
-                                type="button"
-                                role="radio"
-                                aria-checked={selectedOpt}
-                                onClick={() => setEditStatus(opt.value)}
-                                className={cn(
-                                  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[6px] px-2.5 text-[12px] font-semibold transition-all",
-                                  selectedOpt
-                                    ? "bg-a-surface text-zinc-950 shadow-xs"
-                                    : "text-zinc-500 hover:text-zinc-900",
-                                )}
-                              >
-                                <span className={cn("size-1.5 shrink-0 rounded-full", opt.dot)} />
-                                {opt.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <div className={styles.fieldGroup}>
-                        <label className={styles.inputLabel}>Placement</label>
-                        <AdminSelect
-                          name="placement"
-                          variant="compact"
-                          defaultValue={editingBundle.placement?.[0]?.surface || "none"}
-                          options={[
-                            { value: "none", label: "Standard List" },
-                            { value: "home_quick", label: "Home Quick Row" },
-                            { value: "data_top", label: "Top Picks" },
-                            { value: "data_recommended", label: "Recommended" },
-                          ]}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <div className={styles.fieldGroup}>
-                        <label className={styles.inputLabel}>Health Mode</label>
-                        <AdminSelect
-                          variant="compact"
-                          value={editHealthOverride}
-                          onValueChange={(val) => setEditHealthOverride(val as HealthOverrideMode)}
-                          options={[
-                            { value: "auto", label: "Auto" },
-                            { value: "healthy", label: "Verified" },
-                            { value: "advisory", label: "SIM Advisory" },
-                            { value: "outage", label: "Unavailable" },
-                          ]}
-                        />
-                      </div>
-
-                      <div className={styles.fieldGroup}>
-                        <label className={styles.inputLabel}>Badge</label>
-                        <input
-                          name="badge"
-                          defaultValue={editingBundle.placement?.[0]?.badge || ""}
-                          placeholder="Hot, Best Value…"
-                        />
-                      </div>
-                    </div>
-
-                    <div className={styles.fieldGroup}>
-                      <label className={styles.inputLabel}>Customer Advisory</label>
-                      <input
-                        value={editAdvisoryNote}
-                        onChange={(e) => setEditAdvisoryNote(e.target.value)}
-                        placeholder="Optional advisory note (e.g. Eligible SIMs only)"
-                        maxLength={240}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Bottom Side-by-Side Routing Cards */}
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div className="space-y-3.5 rounded-[12px] border border-a-line bg-zinc-50/60 p-5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded-[7px] bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
-                        <span className="size-1.5 rounded-full bg-emerald-500" />
-                        Primary Route
-                      </span>
-                      <span className="rounded-[7px] border border-[color:var(--a-border)] bg-a-surface px-2.5 py-1 font-mono text-[11px] font-semibold text-zinc-700 tabular-nums">
-                        {money.format(editCost)}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-12">
-                      <div className={cn(styles.fieldGroup, "sm:col-span-5")}>
-                        <label className={styles.inputLabel}>Provider</label>
-                        <AdminSelect
-                          name="editProvider"
-                          variant="compact"
-                          value={editProviderId}
-                          onValueChange={handleEditProviderChange}
-                          options={providers.map((p) => ({
-                            value: p.id,
-                            label: p.name,
-                            description: p.status === "operational" ? "Active" : p.status,
-                          }))}
-                        />
-                      </div>
-                      <div className={cn(styles.fieldGroup, "sm:col-span-7")}>
-                        <label className={styles.inputLabel}>Plan</label>
-                        <AdminSelect
-                          name="editOffer"
-                          variant="compact"
-                          value={editOfferId}
-                          searchable
-                          searchPlaceholder="Search plan or code..."
-                          onValueChange={handleEditOfferChange}
-                          options={
-                            availableEditOffers.length > 0
-                              ? availableEditOffers.map((offer) => ({
-                                  value: offer.id,
-                                  label: formatOfferOptionLabel(offer),
-                                  description: `${money.format(offer.provider_cost)} (${offer.provider_product_code || ""})`,
-                                }))
-                              : [{ value: "", label: "No available plans" }]
-                          }
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="space-y-3.5 rounded-[12px] border border-a-line bg-zinc-50/60 p-5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded-[7px] bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700">
-                        <span className="size-1.5 rounded-full bg-sky-500" />
-                        Failover Route
-                      </span>
-                      {editFallbackProviderId ? (
-                        <div className="flex items-center gap-2.5">
-                          {activeEditFallbackOffer ? (
-                            <span className="rounded-[7px] border border-[color:var(--a-border)] bg-a-surface px-2.5 py-1 font-mono text-[11px] font-semibold text-zinc-600 tabular-nums">
-                              {money.format(activeEditFallbackOffer.provider_cost)}
-                            </span>
-                          ) : null}
-                          <button
-                            type="button"
-                            className="text-[11px] font-semibold text-zinc-500 transition hover:text-rose-600"
-                            onClick={() => {
-                              setEditFallbackProviderId("");
-                              setEditFallbackOfferId("");
-                            }}
-                          >
-                            Clear
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="rounded-[7px] bg-zinc-100 px-2.5 py-1 font-mono text-[10.5px] font-medium text-zinc-500">
-                          Optional
-                        </span>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-12">
-                      <div className={cn(styles.fieldGroup, "sm:col-span-5")}>
-                        <label className={styles.inputLabel}>Provider</label>
-                        <AdminSelect
-                          name="editFallbackProvider"
-                          variant="compact"
-                          value={editFallbackProviderId}
-                          onValueChange={(val) => {
-                            setEditFallbackProviderId(val);
-                            setEditFallbackOfferId("");
-                          }}
-                          placeholder="None"
-                          options={[
-                            { value: "", label: "None" },
-                            ...providers
-                              .filter((p) => p.id !== editProviderId)
-                              .map((p) => ({ value: p.id, label: p.name, description: p.status })),
-                          ]}
-                        />
-                      </div>
-                      <div className={cn(styles.fieldGroup, "sm:col-span-7")}>
-                        <label className={styles.inputLabel}>Plan</label>
-                        <AdminSelect
-                          name="editFallbackOffer"
-                          variant="compact"
-                          value={editFallbackOfferId}
-                          searchable
-                          searchPlaceholder="Search fallback plan..."
-                          onValueChange={setEditFallbackOfferId}
-                          placeholder={editFallbackProviderId ? "Choose fallback plan" : "None"}
-                          options={
-                            availableEditFallbackOffers.length > 0
-                              ? availableEditFallbackOffers.map((offer) => ({
-                                  value: offer.id,
-                                  label: formatOfferOptionLabel(offer),
-                                  description: `${money.format(offer.provider_cost)} (${offer.provider_product_code || ""})`,
-                                }))
-                              : [{ value: "", label: "None" }]
-                          }
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <footer className="flex items-center justify-between gap-4 border-t border-a-line bg-a-surface px-6 py-4">
-                <span className="hidden font-mono text-[11px] text-zinc-400 sm:inline">
-                  {editStatus === "active"
-                    ? "Live on customer app"
-                    : editStatus === "disabled"
-                      ? "Paused for users"
-                      : "Hidden draft"}
-                </span>
-                <div className="flex items-center gap-2.5 sm:ml-auto">
-                  <button
-                    type="button"
-                    className={button.secondary}
-                    onClick={() => setEditingBundle(null)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className={button.primary}
-                    disabled={saving}
-                  >
-                    {saving ? "Saving…" : "Save Changes"}
-                  </button>
-                </div>
-              </footer>
-            </form>
-          </AdminModal>
-        );
-      })() : null}
 
       {deletingBundle ? (
         <AdminConfirm

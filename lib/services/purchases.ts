@@ -25,6 +25,7 @@ import {
 import { recordServiceBeneficiary } from "./beneficiaries";
 import { purchaseRechargeCards } from "./recharge-cards";
 import { classifyVendorError, deriveCustomerHealth, refreshProductHealth } from "./plan-health";
+import { isVendorActive, isVendorId } from "./supplier-status";
 
 const catalogInputSchema = z.object({
   productId: z.string().uuid(),
@@ -82,21 +83,6 @@ const educationInputSchema = z.object({
   idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{16,160}$/),
 });
 
-const vendorIds = new Set<VendorId>([
-  "vtpass",
-  "smeplug",
-  "pairgate",
-  "absvendor",
-  "maskawasub",
-]);
-
-function isVendorActive(reg: { status: string } | undefined, slug: string): boolean {
-  if (!reg) return false;
-  if (reg.status === "disabled" || reg.status === "down" || reg.status === "maintenance") return false;
-  if (!vendorIds.has(slug as VendorId)) return false;
-  return getVendor(slug as VendorId).isConfigured();
-}
-
 // Limits are re-checked inside customer_start_service_purchase under the wallet row lock,
 // so concurrent requests cannot slip past the daily totals the policy pre-check saw.
 function limitParams(policy: PurchasePolicyDecision) {
@@ -115,9 +101,9 @@ function reference() {
 const VTU_COST_MULTIPLIER: Record<VendorId, Record<NetworkId, number>> = {
   maskawasub: { mtn: 0.98, airtel: 0.97, glo: 0.97, "9mobile": 0.98 },
   smeplug: { mtn: 0.98, airtel: 0.98, glo: 0.97, "9mobile": 0.975 },
-  vtpass: { mtn: 0.97, airtel: 0.97, glo: 0.96, "9mobile": 0.965 },
-  pairgate: { mtn: 0.98, airtel: 0.98, glo: 0.97, "9mobile": 0.98 },
   absvendor: { mtn: 0.99, airtel: 0.99, glo: 0.98, "9mobile": 0.98 },
+  // Publishes no airtime discount, so assume none.
+  twinsdata: { mtn: 1, airtel: 1, glo: 1, "9mobile": 1 },
 };
 
 function estimateProviderCost(vendorId: VendorId, network: NetworkId, mode: AirtimeMode, amount: number, quantity = 1): number {
@@ -133,21 +119,8 @@ function estimateProviderCost(vendorId: VendorId, network: NetworkId, mode: Airt
   return Number((amount * mult).toFixed(2));
 }
 
-function preferredAirtimeVendors(network: NetworkId, mode: AirtimeMode, unitAmount: number): VendorId[] {
-  if (mode === "epin") {
-    return ["maskawasub", "vtpass"];
-  }
-  switch (network) {
-    case "glo":
-      return ["maskawasub", "smeplug", "vtpass", "pairgate", "absvendor"];
-    case "airtel":
-      return ["maskawasub", "smeplug", "vtpass", "pairgate", "absvendor"];
-    case "9mobile":
-      return ["maskawasub", "smeplug", "vtpass", "pairgate", "absvendor"];
-    case "mtn":
-    default:
-      return ["maskawasub", "smeplug", "vtpass", "pairgate", "absvendor"];
-  }
+function preferredAirtimeVendors(mode: AirtimeMode): VendorId[] {
+  return mode === "epin" ? ["maskawasub"] : ["maskawasub", "absvendor", "smeplug"];
 }
 
 async function cashbackEnabled() {
@@ -155,11 +128,13 @@ async function cashbackEnabled() {
   return Boolean(data?.enabled);
 }
 
+type SupplierRef = { slug: string; status: string };
+
 export async function listPurchaseProducts(userId: string, serviceType?: string, network?: string) {
   const client = createAdminClient();
   let query = client
     .from("service_products")
-    .select("id,name,description,service_type,network,selling_price,cashback_amount,provider_product_code,featured,validity,metadata,placement:product_placements(surface,badge,is_active),provider:provider_registry(name,slug,status)")
+    .select("id,name,description,service_type,network,selling_price,cashback_amount,provider_product_code,featured,validity,metadata,placement:product_placements(surface,badge,is_active),provider:provider_registry(name,slug,status),offers:product_provider_offers(status,provider:provider_registry(slug,status))")
     .eq("status", "active")
     .order("selling_price", { ascending: true })
     .limit(300);
@@ -186,7 +161,18 @@ export async function listPurchaseProducts(userId: string, serviceType?: string,
     return true;
   });
 
-  return (data ?? []).map((product) => {
+  const canDeliver = (provider: SupplierRef | SupplierRef[] | null) => {
+    const supplier = Array.isArray(provider) ? provider[0] : provider;
+    return Boolean(supplier && isVendorActive(supplier, supplier.slug, "data"));
+  };
+
+  return (data ?? []).flatMap(({ offers, ...product }) => {
+    // A bundle whose suppliers are all disconnected would only fail at checkout.
+    if (
+      product.service_type === "data" &&
+      !canDeliver(product.provider) &&
+      !offers.some((offer) => offer.status === "active" && canDeliver(offer.provider))
+    ) return [];
     const basePrice = Number(product.selling_price);
     let price = basePrice;
     for (const rule of activeRules) {
@@ -276,7 +262,7 @@ async function purchaseDirectAirtimeOrEpin(userId: string, rawInput: unknown) {
   const preferredOrder = [
     routeDecision.primaryProvider,
     ...(routeDecision.fallbackProvider ? [routeDecision.fallbackProvider] : []),
-    ...preferredAirtimeVendors(input.network, mode, unitAmount),
+    ...preferredAirtimeVendors(mode),
   ];
   const seenSlugs = new Set<string>();
   const uniqueOrder = preferredOrder.filter((slug) => {
@@ -286,11 +272,11 @@ async function purchaseDirectAirtimeOrEpin(userId: string, rawInput: unknown) {
   });
 
   const candidateVendors = uniqueOrder.filter((slug) =>
-    isVendorActive(registryBySlug.get(slug), slug)
+    isVendorActive(registryBySlug.get(slug), slug, "airtime")
   );
 
   if (candidateVendors.length === 0) {
-    throw new Error("No live airtime provider is configured on the server yet.");
+    throw new Error("Airtime is unavailable right now. Please try again later.");
   }
 
   const primarySlug = candidateVendors[0];
@@ -644,16 +630,16 @@ async function purchaseDirectElectricity(userId: string, rawInput: unknown) {
   }
 
   const candidateVendors: VendorId[] = [];
-  if (config.primaryProvider && isVendorActive(registryBySlug.get(config.primaryProvider), config.primaryProvider)) {
+  if (config.primaryProvider && isVendorActive(registryBySlug.get(config.primaryProvider), config.primaryProvider, "electricity")) {
     candidateVendors.push(config.primaryProvider);
   }
-  if (config.fallbackProvider && !candidateVendors.includes(config.fallbackProvider) && isVendorActive(registryBySlug.get(config.fallbackProvider), config.fallbackProvider)) {
+  if (config.fallbackProvider && !candidateVendors.includes(config.fallbackProvider) && isVendorActive(registryBySlug.get(config.fallbackProvider), config.fallbackProvider, "electricity")) {
     candidateVendors.push(config.fallbackProvider);
   }
 
   if (candidateVendors.length === 0) {
-    for (const v of ["vtpass", "maskawasub", "absvendor"] as VendorId[]) {
-      if (isVendorActive(registryBySlug.get(v), v)) {
+    for (const v of ["maskawasub", "absvendor"] as VendorId[]) {
+      if (isVendorActive(registryBySlug.get(v), v, "electricity")) {
         candidateVendors.push(v);
         break;
       }
@@ -661,7 +647,7 @@ async function purchaseDirectElectricity(userId: string, rawInput: unknown) {
   }
 
   if (candidateVendors.length === 0) {
-    throw new Error("No live electricity provider is configured on the server yet.");
+    throw new Error("Electricity payments are unavailable right now. Please try again later.");
   }
 
   const primarySlug = candidateVendors[0];
@@ -1030,16 +1016,16 @@ export async function purchaseDirectCableTv(userId: string, rawInput: unknown) {
   }
 
   const candidateVendors: VendorId[] = [];
-  if (config.primaryProvider && isVendorActive(registryBySlug.get(config.primaryProvider), config.primaryProvider)) {
+  if (config.primaryProvider && isVendorActive(registryBySlug.get(config.primaryProvider), config.primaryProvider, "tv")) {
     candidateVendors.push(config.primaryProvider);
   }
-  if (config.fallbackProvider && !candidateVendors.includes(config.fallbackProvider) && isVendorActive(registryBySlug.get(config.fallbackProvider), config.fallbackProvider)) {
+  if (config.fallbackProvider && !candidateVendors.includes(config.fallbackProvider) && isVendorActive(registryBySlug.get(config.fallbackProvider), config.fallbackProvider, "tv")) {
     candidateVendors.push(config.fallbackProvider);
   }
 
   if (candidateVendors.length === 0) {
-    for (const v of ["vtpass", "maskawasub"] as VendorId[]) {
-      if (isVendorActive(registryBySlug.get(v), v)) {
+    for (const v of ["maskawasub", "absvendor"] as VendorId[]) {
+      if (isVendorActive(registryBySlug.get(v), v, "tv")) {
         candidateVendors.push(v);
         break;
       }
@@ -1047,7 +1033,7 @@ export async function purchaseDirectCableTv(userId: string, rawInput: unknown) {
   }
 
   if (candidateVendors.length === 0) {
-    throw new Error("No live Cable TV provider is configured on the server yet.");
+    throw new Error("TV subscriptions are unavailable right now. Please try again later.");
   }
 
   const primarySlug = candidateVendors[0];
@@ -1419,16 +1405,16 @@ export async function purchaseDirectEducation(userId: string, rawInput: unknown)
   }
 
   const candidateVendors: VendorId[] = [];
-  if (config.primaryProvider && isVendorActive(registryBySlug.get(config.primaryProvider), config.primaryProvider)) {
+  if (config.primaryProvider && isVendorActive(registryBySlug.get(config.primaryProvider), config.primaryProvider, "education")) {
     candidateVendors.push(config.primaryProvider);
   }
-  if (config.fallbackProvider && !candidateVendors.includes(config.fallbackProvider) && isVendorActive(registryBySlug.get(config.fallbackProvider), config.fallbackProvider)) {
+  if (config.fallbackProvider && !candidateVendors.includes(config.fallbackProvider) && isVendorActive(registryBySlug.get(config.fallbackProvider), config.fallbackProvider, "education")) {
     candidateVendors.push(config.fallbackProvider);
   }
 
   if (candidateVendors.length === 0) {
-    for (const v of ["vtpass", "maskawasub"] as VendorId[]) {
-      if (isVendorActive(registryBySlug.get(v), v)) {
+    for (const v of ["maskawasub", "absvendor"] as VendorId[]) {
+      if (isVendorActive(registryBySlug.get(v), v, "education")) {
         candidateVendors.push(v);
         break;
       }
@@ -1436,7 +1422,7 @@ export async function purchaseDirectEducation(userId: string, rawInput: unknown)
   }
 
   if (candidateVendors.length === 0) {
-    throw new Error("No live Education API provider is configured on the server yet.");
+    throw new Error("Exam PINs are unavailable right now. Please try again later.");
   }
 
   const primarySlug = candidateVendors[0];
@@ -1865,9 +1851,9 @@ export async function purchaseService(userId: string, rawInput: unknown) {
     cost: number,
     priority: number,
   ) => {
-    if (!prov?.id || !prov.slug || !vendorIds.has(prov.slug as VendorId)) return;
-    const slug = prov.slug as VendorId;
-    if (!isVendorActive({ status: prov.status ?? "down" }, slug)) return;
+    if (!prov?.id || !prov.slug || !isVendorId(prov.slug)) return;
+    const slug = prov.slug;
+    if (!isVendorActive({ status: prov.status ?? "down" }, slug, product.service_type as "data" | "airtime")) return;
     if (product.service_type === "data" && !code) return;
     const resolvedCode = code ?? "";
     const dedup = `${prov.id}:${resolvedCode}`;
@@ -1913,7 +1899,7 @@ export async function purchaseService(userId: string, rawInput: unknown) {
   }
 
   if (candidates.length === 0) {
-    throw new Error("No live provider is available for this bundle yet. Please link an active supplier offer in Admin > Data Bundles.");
+    throw new Error("This bundle is unavailable right now. Please choose another one.");
   }
 
   const primaryCandidate = candidates[0];
@@ -2125,7 +2111,8 @@ export async function purchaseService(userId: string, rawInput: unknown) {
           if (classified.kind === "subscriber_ineligible") {
             return `This plan isn't available for ${destination} (${classified.advisory}). Your wallet was refunded.`;
           }
-          return finalMessage;
+          // Supplier wording is for the admin records, never for customers.
+          return "This plan is unavailable right now. Your wallet was refunded. Please choose another plan.";
         })()
       : finalMessage;
 

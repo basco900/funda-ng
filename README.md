@@ -58,11 +58,9 @@ The mobile-first test console is available at `http://localhost:3000/test`.
 
 1. Copy `.env.example` to `.env.local`.
 2. Add Flutterwave sandbox credentials and a webhook secret hash.
-3. Add VTpass sandbox API, public, and secret keys.
-4. Add the SMEPlug private key when you are ready to call its live-only API.
-5. Add the MaskawaSub API token to enable its routes.
-6. Add the Pairgate API key. Keep `PAIRGATE_TEST_MODE=true` until test purchases pass.
-7. Start the app with `npm run dev`.
+3. Add the SMEPlug private key when you are ready to call its live-only API.
+4. Add the MaskawaSub API token to enable its routes.
+5. Start the app with `npm run dev`.
 
 Wallet funding is collected through Flutterwave. Airtime and data purchases debit the in-memory test wallet and are fulfilled by the selected provider adapter. Restarting the server resets wallet and transaction state.
 
@@ -70,9 +68,7 @@ Configure these provider callback URLs on a publicly accessible deployment or tu
 
 ```text
 Flutterwave: https://YOUR_HOST/api/test/flutterwave/webhook
-VTpass:      https://YOUR_HOST/api/test/vtpass/webhook?token=VTPASS_WEBHOOK_SECRET
 SMEPlug:     https://YOUR_HOST/api/test/smeplug/webhook?token=SMEPLUG_WEBHOOK_SECRET
-Pairgate:    https://YOUR_HOST/api/test/pairgate/webhook?token=PAIRGATE_WEBHOOK_SECRET
 ```
 
-Keep `TRANSACTION_MODE=sandbox` until Flutterwave and VTpass sandbox purchases pass. SMEPlug's published API uses `https://smeplug.ng/api/v1` and does not publish a separate sandbox URL, so adding its private key may spend its real provider wallet balance.
+Keep `TRANSACTION_MODE=sandbox` until Flutterwave sandbox purchases pass. SMEPlug's published API uses `https://smeplug.ng/api/v1` and does not publish a separate sandbox URL, so adding its private key may spend its real provider wallet balance.

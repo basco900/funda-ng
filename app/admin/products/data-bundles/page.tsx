@@ -1,6 +1,8 @@
 import { requireAdminPermission } from "../../../../lib/admin/auth";
 import { resolveCustomerMap } from "../../../../lib/admin/customer-directory";
 import { loadServicePurchases, purchaseStatusFrom } from "../../../../lib/admin/purchases";
+import { withPlanReports } from "../../../../lib/services/plan-report";
+import { isVendorActive } from "../../../../lib/services/supplier-status";
 import { createAdminClient } from "../../../../lib/supabase/admin";
 import DataBundlesWorkspace from "../../(console)/products/data-bundles/data-bundles-workspace";
 
@@ -38,7 +40,7 @@ export default async function DataBundlesPage({
       .order("priority"),
     client
       .from("provider_catalogue_items")
-      .select("id,provider_id,network_slug,provider_product_code,provider_name,data_amount_mb,validity_label,validity_hours,provider_cost,is_available,imported_at")
+      .select("id,provider_id,network_slug,provider_product_code,provider_name,data_amount_mb,validity_label,validity_hours,provider_cost,is_available,imported_at,on_account:raw_payload->onAccount,plan_type:raw_payload->plan->raw->>plan_type")
       .eq("service_type", "data")
       // Suppliers park withdrawn plans at absurd prices (e.g. ₦2.5bn) instead of removing them.
       .lt("provider_cost", 1_000_000)
@@ -100,8 +102,13 @@ export default async function DataBundlesPage({
 
   const txRows = recentStatsTx ?? [];
   const providerNameMap = new Map((providers ?? []).map((p) => [p.id, p.name]));
+  const connectedProviders = new Set((providers ?? []).filter((p) => isVendorActive(p, p.slug, "data")).map((p) => p.id));
   // Plans left over from providers that no longer sell data cannot be purchased.
-  const sellableOffers = (offers ?? []).filter((offer) => providerNameMap.has(offer.provider_id));
+  const sellableOffers = await withPlanReports(
+    (offers ?? [])
+      .filter((offer) => providerNameMap.has(offer.provider_id))
+      .map((offer) => ({ ...offer, connected: connectedProviders.has(offer.provider_id), on_account: typeof offer.on_account === "boolean" ? offer.on_account : null })),
+  );
 
   let revenue30d = 0;
   let supplierCost30d = 0;

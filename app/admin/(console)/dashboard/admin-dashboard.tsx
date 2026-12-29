@@ -102,9 +102,10 @@ const OUTCOMES: Array<{ key: string; label: string }> = [
 
 const PROVIDERS = [
   { name: "Bachs", desc: "Wallet funding", live: true },
-  { name: "VTPass", desc: "Bills & utilities", state: "Standby" },
+  { name: "Maskawasub", desc: "Data, airtime & electricity", live: true },
   { name: "SMEPlug", desc: "Data & airtime", state: "Standby" },
-  { name: "Pairgate", desc: "VTU fallback", state: "Test Mode" },
+  { name: "ABS Vendor", desc: "Data, airtime & electricity", live: true },
+  { name: "TwinsData", desc: "Data, airtime & electricity", state: "Standby" },
 ];
 
 const ORDER_OUTCOMES: Array<{ key: string; label: string }> = [

@@ -56,18 +56,16 @@ type TransactionRow = {
 };
 
 const GATEWAY_OPTIONS = [
-  { value: "vtpass", label: "VTPass" },
   { value: "maskawasub", label: "Maskawasub" },
   { value: "absvendor", label: "ABS Vendor" },
-  { value: "smeplug", label: "SMEPlug" },
+  { value: "twinsdata", label: "TwinsData" },
 ];
 
 const FALLBACK_OPTIONS = [
   { value: "", label: "No fallback" },
   { value: "maskawasub", label: "Maskawasub" },
-  { value: "vtpass", label: "VTPass" },
   { value: "absvendor", label: "ABS Vendor" },
-  { value: "smeplug", label: "SMEPlug" },
+  { value: "twinsdata", label: "TwinsData" },
 ];
 
 const METER_TYPE_OPTIONS = [
@@ -508,7 +506,7 @@ export default function ElectricityWorkspace({
             <div className={styles.formGrid}>
               <div className={styles.fieldGroup}>
                 <span>Primary gateway</span>
-                <AdminSelect name="bulkPrimary" defaultValue="vtpass" options={GATEWAY_OPTIONS} />
+                <AdminSelect name="bulkPrimary" defaultValue="maskawasub" options={GATEWAY_OPTIONS} />
               </div>
               <div className={styles.fieldGroup}>
                 <span>Fallback gateway</span>

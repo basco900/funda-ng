@@ -48,6 +48,7 @@ function statusOf(payload: Record<string, any>): PurchaseResult["status"] {
 
 export const smeplug: VtuVendor = {
   id: "smeplug",
+  services: ["data", "airtime"],
   isConfigured: () => Boolean(process.env.SMEPLUG_SECRET_KEY || process.env.SMEPLUG_API_KEY),
   async getDataPlans(network: NetworkId) {
     const payload = await call("/data/plans");

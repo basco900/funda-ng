@@ -1,16 +1,14 @@
 import type { VendorId } from "../types";
 import { smeplug } from "./smeplug";
-import { vtpass } from "./vtpass";
-import { pairgate } from "./pairgate";
 import { absvendor } from "./absvendor";
 import { maskawasub } from "./maskawasub";
+import { twinsdata } from "./twinsdata";
 
 export const vendors = {
-  vtpass,
   smeplug,
-  pairgate,
   absvendor,
   maskawasub,
+  twinsdata,
 } as const;
 
 export function getVendor(id: VendorId) {

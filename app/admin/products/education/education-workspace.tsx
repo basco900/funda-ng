@@ -20,7 +20,7 @@ type EducationConfigRow = {
   exam_body: string;
   name: string;
   short_name: string;
-  primary_provider: string;
+  primary_provider: string | null;
   fallback_provider: string | null;
   convenience_fee: number;
   cashback_percentage: number;
@@ -142,7 +142,7 @@ export default function EducationWorkspace({
     const formData = new FormData(e.currentTarget);
     const payload = {
       examBody: editingConfig.exam_body,
-      primaryProvider: formData.get("primaryProvider") as string,
+      primaryProvider: (formData.get("primaryProvider") as string) || null,
       fallbackProvider: (formData.get("fallbackProvider") as string) || null,
       convenienceFee: Number(formData.get("convenienceFee")),
       cashbackPercentage: Number(formData.get("cashbackPercentage")),
@@ -638,7 +638,7 @@ export default function EducationWorkspace({
             <div className={styles.formGrid}>
               <div className={styles.fieldGroup}>
                 <span>Primary provider</span>
-                <AdminSelect name="primaryProvider" defaultValue={editingConfig.primary_provider} options={providerOptions} />
+                <AdminSelect name="primaryProvider" defaultValue={editingConfig.primary_provider ?? ""} options={[{ value: "", label: "No supplier" }, ...providerOptions]} />
               </div>
               <div className={styles.fieldGroup}>
                 <span>Fallback provider</span>

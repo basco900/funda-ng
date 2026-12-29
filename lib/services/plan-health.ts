@@ -41,6 +41,14 @@ export type CustomerPlanHealth = {
   successRate: number | null;
 };
 
+const routeOffPattern = /not (?:currently )?available on this network/i;
+const routeOffWindowMs = 24 * 60 * 60 * 1000;
+
+/** The supplier has switched off a whole plan type for a network, so every plan of that type fails until they turn it back on. */
+export function isRouteOff(message: string | null | undefined, at: string | null | undefined): boolean {
+  return Boolean(at) && routeOffPattern.test(String(message ?? "")) && Date.now() - Date.parse(String(at)) < routeOffWindowMs;
+}
+
 export function classifyVendorError(
   message: string | null | undefined,
   planName?: string | null,
@@ -71,7 +79,8 @@ export function classifyVendorError(
   }
 
   if (
-    /invalid plan|plan.*not.*available|plan.*disabled|out of stock|discontinued|currently unavailable|unavailable right now|temporarily unavailable|service unavailable|mtn.*issue|airtel.*issue|glo.*issue|9mobile.*issue|sme.*down|gifting.*down|network.*down|failed on telco/i.test(
+    routeOffPattern.test(msg) ||
+    /sim reconnect|invalid plan|plan.*not.*available|plan.*disabled|out of stock|discontinued|currently unavailable|unavailable right now|temporarily unavailable|service unavailable|mtn.*issue|airtel.*issue|glo.*issue|9mobile.*issue|sme.*down|gifting.*down|network.*down|failed on telco/i.test(
       msg,
     )
   ) {
@@ -121,7 +130,7 @@ export function deriveCustomerHealth(product: {
     notice = notice ?? "Temporarily unavailable from supplier";
   } else if (status === "degraded") {
     badge = "Unstable";
-    notice = notice ?? "High failure rate right now — failover active";
+    notice = notice ?? "This plan has been failing. Another plan may be more reliable.";
   } else if (status === "advisory") {
     badge = "Eligible SIMs";
     notice = notice ?? "Available for eligible subscriber numbers only";
@@ -175,7 +184,12 @@ export async function refreshProductHealth(
       .order("priority", { ascending: true }),
   ]);
 
-  const rows = txRows ?? [];
+  // Orders placed before the bundle moved to another plan say nothing about the plan it sells now.
+  const currentPlans = new Set([product.provider_product_code, ...(fallbackOffers ?? []).map((offer) => offer.provider_product_code)]);
+  const rows = (txRows ?? []).filter((row) => {
+    const code = (row.metadata as { providerProductCode?: string } | null)?.providerProductCode;
+    return !code || currentPlans.has(code);
+  });
   let recentSuccess = 0;
   let recentFailed = 0;
   let consecutiveFailures = 0;
@@ -227,6 +241,8 @@ export async function refreshProductHealth(
     if (!lastError) lastError = "Plan is no longer present in live supplier catalogue sync.";
   } else if (!product.provider_id || !product.provider_product_code) {
     computedStatus = "unverified";
+  } else if (isRouteOff(lastError, lastErrorAt) && !hasActiveFallback && (!lastSuccessAt || lastSuccessAt < String(lastErrorAt))) {
+    computedStatus = "outage";
   } else if (classified?.kind === "subscriber_ineligible") {
     if (recentTotal >= 5 && (successRate ?? 100) < 35 && consecutiveFailures >= 4) {
       computedStatus = "degraded";
@@ -259,7 +275,7 @@ export async function refreshProductHealth(
     recentFailed,
     successRate,
     consecutiveFailures,
-    errorKind: classified?.kind ?? prevHealth.errorKind ?? null,
+    errorKind: classified?.kind ?? null,
     lastError,
     lastErrorAt,
     lastSuccessAt,

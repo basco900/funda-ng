@@ -7,6 +7,19 @@ export function dataAmountMbFromName(name: string): number | null {
   return unit === "TB" ? amount * 1_000_000 : unit === "GB" ? amount * 1_000 : amount;
 }
 
+/** How a validity reads to customers: "30 Days" is "1 Month", and nested brackets are flattened. */
+export function durationLabel(validity: string): string {
+  return validity
+    .trim()
+    .replace(/^30 days?\b/i, "1 Month")
+    .replace(/\s*\(([^)]*)\)/g, " $1");
+}
+
+/** Standard bundle name, e.g. "MTN 500MB (7 Days)". */
+export function bundleName(network: string, size: string, validity: string): string {
+  return validity ? `${network} ${size} (${durationLabel(validity)})` : `${network} ${size}`;
+}
+
 /** True when all of the plan's data is for night use, not when night data is a bonus ("10GB incl. 2GB Night"). */
 export function isNightOnlyPlan(name: string): boolean {
   const sizes = name.match(/\d+(?:\.\d+)?\s*(?:TB|GB|MB)\b/gi) ?? [];
@@ -29,7 +42,8 @@ function parseDuration(
   const combined = `${explicitValidity || ""} ${name || ""}`.trim();
   if (!combined) return { label: null, hours: null };
 
-  const text = combined.toLowerCase();
+  // Suppliers wrap parts of a duration in brackets, as in "30[days]".
+  const text = combined.toLowerCase().replace(/[[\]()]/g, " ");
 
   // 1. Special duration keyword checks
   if (/\bweekend\b/i.test(text)) {

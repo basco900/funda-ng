@@ -1,4 +1,4 @@
-export type VendorId = "vtpass" | "smeplug" | "pairgate" | "absvendor" | "maskawasub";
+export type VendorId = "smeplug" | "absvendor" | "maskawasub" | "twinsdata";
 export type NetworkId = "mtn" | "airtel" | "glo" | "9mobile";
 export type ServiceType = "data" | "airtime" | "electricity" | "tv" | "education";
 export type AirtimeMode = "vtu" | "epin";
@@ -72,10 +72,14 @@ export type PurchaseResult = {
 
 export interface VtuVendor {
   id: VendorId;
+  /** What this adapter can really deliver. Orders for anything else must never reach it. */
+  services: readonly ServiceType[];
   isConfigured(): boolean;
   getDataPlans(network: NetworkId): Promise<DataPlan[]>;
   purchase(input: PurchaseInput): Promise<PurchaseResult>;
   requery(reference: string, type?: ServiceType): Promise<PurchaseResult>;
+  /** Our account with this supplier: naira balance and, where the supplier reports it, the plans switched on for us. */
+  getAccount?(): Promise<{ balance: number; planIds?: Set<string> }>;
 }
 
 export type CustomerLookup = {

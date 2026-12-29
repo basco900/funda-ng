@@ -16,6 +16,7 @@ import { dispatchPurchaseReceipt } from "../../../lib/services/receipts";
 import { recordCouponRedemption } from "../../../lib/services/routing";
 import { recordServiceBeneficiary } from "../../../lib/services/beneficiaries";
 import { refreshProductHealth, verifyAllDataBundlesHealth } from "../../../lib/services/plan-health";
+import { isSupplierOff, isVendorActive } from "../../../lib/services/supplier-status";
 import { getVendor } from "../../../lib/test-engine/vendors";
 import type { NetworkId, VendorId } from "../../../lib/test-engine/types";
 import { matchingAirtimeRule, parseRechargePinBatch, redactRechargeEvidence, rechargeMargin, rechargePrice, type AirtimeRule } from "../../../lib/recharge-cards";
@@ -330,7 +331,7 @@ export async function saveProvider(input: unknown): Promise<AdminActionResult<{ 
 }
 
 const providerNetworks: NetworkId[] = ["mtn", "airtel", "glo", "9mobile"];
-const supportedCatalogueVendors = new Set<VendorId>(["smeplug", "vtpass", "pairgate", "absvendor", "maskawasub"]);
+const supportedCatalogueVendors = new Set<VendorId>(["smeplug", "absvendor", "maskawasub", "twinsdata"]);
 
 import {
   dataAmountMbFromName,
@@ -357,7 +358,10 @@ export async function syncProviderCatalogue(input: unknown): Promise<AdminAction
     if (!vendor.isConfigured()) throw new Error(`${provider.name} is missing its server-side API credentials.`);
 
     const startedAt = Date.now();
-    const settled = await Promise.allSettled(providerNetworks.map((network) => vendor.getDataPlans(network)));
+    const [settled, account] = await Promise.all([
+      Promise.allSettled(providerNetworks.map((network) => vendor.getDataPlans(network))),
+      vendor.getAccount?.().catch(() => undefined),
+    ]);
     const plans = settled.flatMap((result, index) => result.status === "fulfilled"
       ? result.value.map((plan) => ({ plan, network: providerNetworks[index] }))
       : []);
@@ -382,7 +386,7 @@ export async function syncProviderCatalogue(input: unknown): Promise<AdminAction
           provider_cost: plan.amount,
           currency: "NGN",
           is_available: true,
-          raw_payload: { source: "provider_catalogue_sync", vendor: provider.slug, network, plan },
+          raw_payload: { source: "provider_catalogue_sync", vendor: provider.slug, network, plan, onAccount: account?.planIds?.has(plan.id) ?? null },
           imported_at: new Date().toISOString(),
         };
       });
@@ -422,11 +426,11 @@ export async function syncProviderCatalogue(input: unknown): Promise<AdminAction
     const now = new Date().toISOString();
     const [{ error: healthError }, { error: updateError }] = await Promise.all([
       client.from("provider_health_checks").insert({ provider_id: provider.id, component: "catalogue", status, latency_ms: latencyMs, success_rate: Number((((4 - failedNetworks) / 4) * 100).toFixed(2)), message }),
-      client.from("provider_registry").update({ status, last_catalogue_sync_at: now, last_health_check_at: now }).eq("id", provider.id),
+      client.from("provider_registry").update({ status: isSupplierOff(provider.status) ? provider.status : status, last_catalogue_sync_at: now, last_health_check_at: now }).eq("id", provider.id),
     ]);
     if (healthError || updateError) throw new Error(healthError?.message || updateError?.message || "Provider health could not be recorded.");
     await verifyAllDataBundlesHealth().catch(() => {});
-    await recordAdminAudit(session, { action: "provider.catalogue_synced", entityType: "provider", entityId: provider.id, oldValue: { status: provider.status }, newValue: { status, imported: catalogueRows.length, retired: retiredIds.length, failedNetworks, latencyMs } });
+    await recordAdminAudit(session, { action: "provider.catalogue_synced", entityType: "provider", entityId: provider.id, oldValue: { status: provider.status }, newValue: { status: isSupplierOff(provider.status) ? provider.status : status, imported: catalogueRows.length, retired: retiredIds.length, failedNetworks, latencyMs } });
     refresh("/admin/products/providers", "/admin/products/data-bundles", `/admin/products/providers/${provider.id}`, "/admin/dashboard");
     return { ok: true, message, data: { imported: catalogueRows.length, status } };
   } catch (error) { return failure(error); }
@@ -438,11 +442,11 @@ export async function syncAllDataProviders(): Promise<AdminActionResult<{ import
     const client = createAdminClient();
     const { data: rows } = await client
       .from("provider_registry")
-      .select("id,name,slug")
+      .select("id,name,slug,status")
       .contains("capabilities", ["data"])
       .order("priority");
     const configured = (rows ?? []).filter(
-      (row) => supportedCatalogueVendors.has(row.slug as VendorId) && getVendor(row.slug as VendorId).isConfigured(),
+      (row) => !isSupplierOff(row.status) && supportedCatalogueVendors.has(row.slug as VendorId) && getVendor(row.slug as VendorId).isConfigured(),
     );
     if (!configured.length) {
       throw new Error("No configured data providers were found on the server.");
@@ -472,6 +476,26 @@ export async function syncAllDataProviders(): Promise<AdminActionResult<{ import
   } catch (error) { return failure(error); }
 }
 
+/** Refuses to publish a bundle that every customer order would fail on. */
+async function assertPlanSellable(client: ReturnType<typeof createAdminClient>, providerId: string, network: string | null, code: string | null | undefined) {
+  const [{ data: supplier }, { data: plan }] = await Promise.all([
+    client.from("provider_registry").select("name,slug,status").eq("id", providerId).maybeSingle(),
+    client
+      .from("provider_catalogue_items")
+      .select("onAccount:raw_payload->onAccount")
+      .eq("provider_id", providerId)
+      .eq("service_type", "data")
+      .eq("network_slug", network ?? "")
+      .eq("provider_product_code", code ?? "")
+      .limit(1)
+      .maybeSingle(),
+  ]);
+  if (!supplier || !isVendorActive(supplier, supplier.slug, "data")) {
+    throw new Error(`${supplier?.name ?? "This supplier"} is not connected. Choose another plan, or keep this bundle as Draft or Off.`);
+  }
+  if (plan?.onAccount === false) throw new Error("The supplier has switched this plan off. Choose another plan, or keep this bundle as Draft or Off.");
+}
+
 export async function toggleDataBundleStatus(input: unknown): Promise<AdminActionResult> {
   const schema = z.object({ id: uuid, status: z.enum(["active", "disabled", "draft"]) });
   try {
@@ -481,13 +505,14 @@ export async function toggleDataBundleStatus(input: unknown): Promise<AdminActio
     const client = createAdminClient();
     const { data: bundle, error: fetchError } = await client
       .from("service_products")
-      .select("id,status,provider_id,provider_product_code,name")
+      .select("id,status,network,provider_id,provider_product_code,name")
       .eq("id", values.id)
       .single();
     if (fetchError || !bundle) throw new Error("Bundle was not found.");
     if (values.status === "active" && !bundle.provider_id) {
       throw new Error("Link a supplier offer before activating this bundle.");
     }
+    if (values.status === "active") await assertPlanSellable(client, bundle.provider_id, bundle.network, bundle.provider_product_code);
     const { error } = await client
       .from("service_products")
       .update({ status: values.status, updated_by: adminUserId })
@@ -563,8 +588,14 @@ export async function saveDataBundle(input: unknown): Promise<AdminActionResult<
     const adminUserId = await materializeAdminSession(session);
     const client = createAdminClient();
     const { data: oldValue } = values.id ? await client.from("service_products").select("*").eq("id", values.id).maybeSingle() : { data: null };
+    if (values.status === "active" && values.providerId) {
+      await assertPlanSellable(client, values.providerId, values.network, values.providerProductCode);
+    }
     const existingMeta = ((oldValue?.metadata as Record<string, unknown> | null) ?? {}) || {};
-    const prevHealth = ((existingMeta.health as Record<string, unknown> | undefined) ?? {}) || {};
+    const planChanged = Boolean(oldValue) && (oldValue?.provider_id !== values.providerId || oldValue?.provider_product_code !== values.providerProductCode);
+    const savedHealth = ((existingMeta.health as Record<string, unknown> | undefined) ?? {}) || {};
+    // A new plan starts clean; only the admin's own choices carry over.
+    const prevHealth = planChanged ? { overrideStatus: savedHealth.overrideStatus, customNotice: savedHealth.customNotice } : savedHealth;
     const nextHealth = {
       ...prevHealth,
       ...(values.healthOverride !== undefined ? { overrideStatus: values.healthOverride } : {}),
@@ -594,6 +625,7 @@ export async function saveDataBundle(input: unknown): Promise<AdminActionResult<
       updated_by: adminUserId,
     };
     const { data, error } = await client.from("service_products").upsert(product).select("id").single();
+    if (error?.code === "23505") throw new Error("This plan already has a bundle. Edit that bundle or choose another plan.");
     if (error || !data) throw new Error("The data bundle could not be saved.");
     const productId = String(data.id);
 
@@ -637,6 +669,7 @@ export async function saveDataBundle(input: unknown): Promise<AdminActionResult<
 
     if (values.placement === "none") await client.from("product_placements").delete().eq("product_id", productId);
     else {
+      await client.from("product_placements").delete().eq("product_id", productId).neq("surface", values.placement);
       const { error: placementError } = await client.from("product_placements").upsert({ product_id: productId, surface: values.placement, badge: values.badge ?? null, is_active: values.status === "active" }, { onConflict: "product_id,surface" });
       if (placementError) throw new Error("The bundle was saved, but its placement could not be saved.");
     }
@@ -1512,7 +1545,7 @@ export async function saveCableTvConfig(input: unknown): Promise<AdminActionResu
   const schema = z.object({
     operatorCode: z.enum(["dstv", "gotv", "startimes", "showmax"]),
     operatorName: z.string().trim().min(2),
-    primaryProvider: z.string().trim().min(2),
+    primaryProvider: z.string().trim().min(2).nullable(),
     fallbackProvider: z.string().trim().min(2).nullable().optional(),
     convenienceFee: z.coerce.number().min(0).default(0),
     cashbackPercentage: z.coerce.number().min(0).max(100).default(0),
@@ -1669,7 +1702,7 @@ export async function deleteCableTvPackage(input: unknown): Promise<AdminActionR
 export async function saveEducationConfig(input: unknown): Promise<AdminActionResult> {
   const schema = z.object({
     examBody: z.enum(["waec", "neco", "jamb", "nabteb", "nbais"]),
-    primaryProvider: z.string().trim().min(2),
+    primaryProvider: z.string().trim().min(2).nullable(),
     fallbackProvider: z.string().trim().nullable().optional(),
     convenienceFee: z.coerce.number().min(0),
     cashbackPercentage: z.coerce.number().min(0).max(100),

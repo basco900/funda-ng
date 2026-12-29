@@ -19,7 +19,7 @@ import {
 type TvConfigRow = {
   operator_code: string;
   operator_name: string;
-  primary_provider: string;
+  primary_provider: string | null;
   fallback_provider: string | null;
   convenience_fee: number;
   cashback_percentage: number;
@@ -128,7 +128,7 @@ export default function CableTvWorkspace({
     const payload = {
       operatorCode: editingConfig.operator_code,
       operatorName: editingConfig.operator_name,
-      primaryProvider: formData.get("primaryProvider") as string,
+      primaryProvider: (formData.get("primaryProvider") as string) || null,
       fallbackProvider: (formData.get("fallbackProvider") as string) || null,
       convenienceFee: Number(formData.get("convenienceFee")),
       cashbackPercentage: Number(formData.get("cashbackPercentage")),
@@ -343,7 +343,7 @@ export default function CableTvWorkspace({
                   </span>
                 </header>
                 <dl className={styles.operatorStats}>
-                  <div><dt>Primary</dt><dd>{config.primary_provider}</dd></div>
+                  <div><dt>Primary</dt><dd>{config.primary_provider ?? "None"}</dd></div>
                   <div><dt>Fallback</dt><dd>{config.fallback_provider || "None"}</dd></div>
                   <div><dt>Fee</dt><dd>₦{Number(config.convenience_fee).toLocaleString("en-NG")}</dd></div>
                   <div><dt>Cashback</dt><dd>{config.cashback_percentage}%</dd></div>
@@ -580,7 +580,7 @@ export default function CableTvWorkspace({
             <div className={styles.formGrid}>
               <div className={styles.fieldGroup}>
                 <span>Primary provider</span>
-                <AdminSelect name="primaryProvider" defaultValue={editingConfig.primary_provider} options={providerOptions} searchable />
+                <AdminSelect name="primaryProvider" defaultValue={editingConfig.primary_provider ?? ""} options={[{ value: "", label: "No supplier" }, ...providerOptions]} searchable />
               </div>
               <div className={styles.fieldGroup}>
                 <span>Fallback provider</span>

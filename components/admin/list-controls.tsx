@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import AdminIcon, { type AdminIconName } from "@/app/admin/(console)/admin-icon";
 import AdminSelect, { type AdminSelectOption } from "@/app/admin/(console)/admin-select";
 import { cn } from "@/lib/utils";
@@ -330,41 +330,84 @@ export function UrlStatusChips({ param, options, total }: { param: string; optio
 
 /* ─── Segmented control (iOS: a thumb that slides between options) ───────── */
 
-export function Segmented({ options, value, onChange, label }: { options: FilterOption[]; value: string; onChange: (value: string) => void; label: string }) {
-  const refs = useRef(new Map<string, HTMLButtonElement>());
+type SegmentOption = FilterOption & {
+  /** Marks the option while it is not selected, e.g. a network's brand colour. */
+  color?: string;
+  /** Thumb colour once selected, when `color` is too light for white text. */
+  fill?: string;
+  /** Text colour on the thumb; white unless the fill is light. */
+  ink?: string;
+};
+
+export function Segmented({ options, value, onChange, label, size = "md", fill = false }: { options: readonly SegmentOption[]; value: string; onChange: (value: string) => void; label: string; size?: "md" | "lg"; fill?: boolean }) {
+  const name = useId();
+  const trackRef = useRef<HTMLDivElement>(null);
   const [thumb, setThumb] = useState<{ left: number; width: number } | null>(null);
+  const selected = options.find((option) => option.value === value);
+  const fillColor = selected?.fill ?? selected?.color ?? "var(--a-primary)";
 
   useLayoutEffect(() => {
-    const node = refs.current.get(value);
-    if (node) setThumb({ left: node.offsetLeft, width: node.offsetWidth });
+    const track = trackRef.current;
+    if (!track) return;
+    const place = () => {
+      const active = track.querySelector<HTMLElement>("[data-active]");
+      setThumb(active ? { left: active.offsetLeft, width: active.offsetWidth } : null);
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    track.querySelectorAll("label").forEach((node) => observer.observe(node));
+    return () => observer.disconnect();
   }, [value, options.length]);
 
   return (
-    <div role="radiogroup" aria-label={label} className="relative inline-flex h-9 items-center rounded-[8px] bg-zinc-100 p-[3px]">
+    <div
+      ref={trackRef}
+      role="radiogroup"
+      aria-label={label}
+      className={cn(
+        "relative max-w-full items-stretch rounded-[11px] p-[3px] transition-[background-color] duration-300",
+        fill ? "flex w-full" : "inline-flex w-full sm:w-auto sm:justify-self-start",
+        size === "lg" ? "h-11" : "h-10",
+      )}
+      style={{ backgroundColor: `color-mix(in srgb, ${fillColor} 11%, var(--a-surface))` }}
+    >
       {thumb ? (
         <span
           aria-hidden="true"
-          className="absolute top-[3px] bottom-[3px] rounded-[6px] border border-a-line bg-a-thumb transition-all duration-300 ease-[cubic-bezier(0.34,1.3,0.64,1)]"
-          style={{ left: thumb.left, width: thumb.width }}
+          className="absolute inset-y-[3px] left-0 rounded-[8px] transition-[transform,width,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.3,0.64,1)] motion-reduce:transition-none"
+          style={{
+            width: thumb.width,
+            transform: `translateX(${thumb.left}px)`,
+            backgroundColor: fillColor,
+            boxShadow: `inset 0 1px 0 rgb(255 255 255 / 0.22), 0 3px 10px color-mix(in srgb, ${fillColor} 34%, transparent)`,
+          }}
         />
       ) : null}
       {options.map((option) => {
         const active = option.value === value;
         return (
-          <button
+          <label
             key={option.value}
-            ref={(node) => {
-              if (node) refs.current.set(option.value, node);
-            }}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            onClick={() => onChange(option.value)}
-            className={cn("relative z-10 h-full rounded-[6px] px-3 text-[12.5px] font-semibold transition-colors active:scale-[0.97]", active ? "text-zinc-950" : "text-zinc-500 hover:text-zinc-900")}
+            data-active={active || undefined}
+            className={cn(
+              "relative z-10 flex cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap sm:gap-2 rounded-[8px] px-1.5 text-[12.5px] font-semibold transition-[color,transform] duration-200 active:scale-[0.97] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary sm:text-[13px]",
+              fill ? "min-w-0 flex-1 sm:px-3" : "flex-auto sm:flex-none sm:px-4",
+              active ? null : "text-zinc-700 hover:text-zinc-950",
+            )}
+            style={active ? { color: option.ink ?? "#ffffff" } : undefined}
           >
+            <input type="radio" name={name} value={option.value} checked={active} onChange={() => onChange(option.value)} className="sr-only" />
+            {option.icon ? <AdminIcon name={option.icon} className="size-4 shrink-0" style={active ? undefined : { color: option.color }} /> : null}
+            {option.color && !option.icon ? (
+              <span
+                aria-hidden="true"
+                className="size-2 shrink-0 rounded-full"
+                style={{ background: active ? "currentColor" : option.color }}
+              />
+            ) : null}
             {option.label}
-            {option.count !== undefined ? <span className={cn("ml-1.5 tabular-nums", active ? "text-zinc-500" : "text-zinc-400")}>{option.count.toLocaleString("en-NG")}</span> : null}
-          </button>
+            {option.count ? <span className={cn("hidden text-[12px] tabular-nums sm:inline", active ? "opacity-80" : "text-zinc-500")}>{option.count.toLocaleString("en-NG")}</span> : null}
+          </label>
         );
       })}
     </div>

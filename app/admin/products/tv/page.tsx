@@ -4,6 +4,7 @@ import { resolveCustomerMap } from "../../../../lib/admin/customer-directory";
 import { createAdminClient } from "../../../../lib/supabase/admin";
 import { loadServicePurchases, purchaseStatusFrom } from "../../../../lib/admin/purchases";
 import CableTvWorkspace from "./tv-workspace";
+import { isVendorId } from "@/lib/services/supplier-status";
 
 type TransactionRecord = ComponentProps<typeof CableTvWorkspace>["recentTransactions"][number];
 
@@ -51,7 +52,7 @@ export default async function AdminCableTvPage({ searchParams }: { searchParams:
     <CableTvWorkspace
       tvConfigs={tvConfigs ?? []}
       tvPackages={tvPackages ?? []}
-      providers={providers ?? []}
+      providers={(providers ?? []).filter((provider) => isVendorId(provider.slug))}
       recentTransactions={normalizedTx}
       purchaseFilter={purchaseFilter}
     />

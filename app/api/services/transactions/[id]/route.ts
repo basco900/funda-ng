@@ -14,11 +14,15 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
 
   const { data: initial, error } = await supabase
     .from("service_transactions")
-    .select("id,internal_reference,service_type,destination,amount,cashback_amount,status,provider_reference,metadata,created_at,completed_at,product:service_products(name)")
+    .select("id,internal_reference,service_type,destination,amount,cashback_amount,status,provider_reference,metadata,created_at,completed_at")
     .eq("id", id)
     .eq("user_id", user.id)
     .maybeSingle();
-  if (error || !initial) return Response.json({ error: "Transaction not found." }, { status: 404 });
+  if (error) {
+    console.error("Transaction lookup failed:", error.message);
+    return Response.json({ error: "We couldn't check this order. Try again shortly." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
+  if (!initial) return Response.json({ error: "Transaction not found." }, { status: 404 });
 
   if (initial.metadata?.mode === "epin") {
     try {
@@ -35,15 +39,16 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (refresh && ["initiated", "processing", "pending"].includes(initial.status)) {
     try {
       await requeryProviderTransaction(id);
-    } catch {
+    } catch (cause) {
       // Non-fatal: return current DB record cleanly if provider is temporarily unreachable
+      console.error("Order requery failed:", cause instanceof Error ? cause.message : cause);
     }
   }
 
   const [{ data: updated }, { data: wallet }] = await Promise.all([
     supabase
       .from("service_transactions")
-      .select("id,internal_reference,service_type,destination,amount,cashback_amount,status,provider_reference,metadata,created_at,completed_at,product:service_products(name)")
+      .select("id,internal_reference,service_type,destination,amount,cashback_amount,status,provider_reference,metadata,created_at,completed_at")
       .eq("id", id)
       .eq("user_id", user.id)
       .maybeSingle(),

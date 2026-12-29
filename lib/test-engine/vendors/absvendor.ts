@@ -162,6 +162,7 @@ export function verifyAbsWebhook(rawBody: string, timestamp: string | null, sign
 
 export const absvendor: VtuVendor = {
   id: "absvendor",
+  services: ["data", "airtime", "electricity"],
   isConfigured: () => {
     // Sandbox orders deliver nothing, so they must never be sold to real customers.
     if (process.env.NODE_ENV === "production" && process.env.ABS_VENDOR_SANDBOX === "true") return false;
@@ -214,6 +215,11 @@ export const absvendor: VtuVendor = {
     // A prepaid meter is only served once its token exists.
     if (input.type === "electricity" && input.meterType !== "postpaid" && !result.token) result.status = "pending";
     return result;
+  },
+
+  async getAccount() {
+    const payload = await call("/api/partner/v1/user.php");
+    return { balance: Number(payload.wallet_balance) };
   },
 
   async requery(reference: string): Promise<PurchaseResult> {

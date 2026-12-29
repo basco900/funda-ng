@@ -79,14 +79,13 @@ const MODE_OPTIONS = [
 const PROVIDER_OPTIONS = [
   { value: "maskawasub", label: "Maskawasub" },
   { value: "absvendor", label: "ABS Vendor" },
+  { value: "twinsdata", label: "TwinsData" },
   { value: "smeplug", label: "SMEPlug" },
-  { value: "vtpass", label: "VTPass" },
-  { value: "pairgate", label: "PairGate" },
 ];
 
 const FALLBACK_OPTIONS = [
   { value: "", label: "No fallback" },
-  ...PROVIDER_OPTIONS.filter((p) => p.value !== "pairgate"),
+  ...PROVIDER_OPTIONS,
 ];
 
 const modeLabel = (mode: string) => (mode === "epin" ? "Recharge PIN" : mode === "vtu" ? "VTU" : "All modes");

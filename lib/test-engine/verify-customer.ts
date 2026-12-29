@@ -1,15 +1,11 @@
 import type { CustomerLookup, VerifiedCustomer } from "./types";
 import { ProviderRequestError } from "./utils";
 import { absvendor, verifyAbsMeter } from "./vendors/absvendor";
-import { verifyVtpassCustomer } from "./vendors/vtpass";
 
-/** Looks up who a meter, smartcard or profile code belongs to. ABS Vendor covers meters when VTpass cannot answer. */
+/** Looks up who a meter belongs to. No connected supplier can name a smartcard or profile code yet, so those are refused. */
 export async function verifyCustomer(input: CustomerLookup): Promise<VerifiedCustomer> {
-  try {
-    return await verifyVtpassCustomer(input);
-  } catch (error) {
-    const unknownNumber = error instanceof ProviderRequestError && error.definitive;
-    if (unknownNumber || input.service !== "electricity" || !absvendor.isConfigured()) throw error;
-    return verifyAbsMeter(input.provider, input.number, input.type ?? "prepaid");
+  if (input.service !== "electricity" || !absvendor.isConfigured()) {
+    throw new ProviderRequestError("We can't verify numbers right now. Please try again later.");
   }
+  return verifyAbsMeter(input.provider, input.number, input.type ?? "prepaid");
 }
