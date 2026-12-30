@@ -16,6 +16,10 @@ import {
   receiptToText,
   renderReceiptImage,
 } from "./receipt";
+import NotificationsSheet, {
+  type DashboardNotification,
+  type NotificationOrder,
+} from "./notifications-sheet";
 import { SERVICE_CATALOG, type CatalogItem } from "./service-catalog";
 import { useTheme } from "../../lib/theme";
 import { SpinnerIcon } from "../onboarding/icons";
@@ -74,14 +78,7 @@ export interface DashboardClientProps {
   initialWalletBalance: number;
   initialCashbackEarned?: number;
   initialTransactions?: TransactionItem[];
-  initialNotifications?: Array<{
-    id: string;
-    title: string;
-    body: string;
-    kind: string;
-    read_at: string | null;
-    created_at: string;
-  }>;
+  initialNotifications?: DashboardNotification[];
 }
 
 type ServiceItem = {
@@ -559,45 +556,6 @@ const TX_FILTERS: {
   { id: "epin", label: "Recharge cards", icon: "ticket" },
   { id: "funding", label: "Top-up", icon: "wallet" },
 ];
-
-type NotificationTone = "in" | "out" | "wait" | "fail" | "info";
-
-// Notifications carry only free text, so the icon and colour are inferred from the wording.
-function describeNotification(notif: {
-  title: string;
-  body: string;
-  kind: string;
-}): { icon: string; tone: NotificationTone } {
-  const title = notif.title.toLowerCase();
-  const text = `${title} ${notif.body.toLowerCase()}`;
-  if (notif.kind !== "transaction") return { icon: "bell", tone: "info" };
-  if (title.includes("refund")) return { icon: "refund", tone: "wait" };
-  if (/fail|declin|unsuccessful/.test(title))
-    return { icon: "alert", tone: "fail" };
-  if (/fund|credit|deposit/.test(title)) return { icon: "wallet", tone: "in" };
-  if (/pending|processing/.test(title)) return { icon: "clock", tone: "wait" };
-  if (/electric|token|meter/.test(text)) return { icon: "bolt", tone: "out" };
-  if (/dstv|gotv|startimes|cable/.test(text))
-    return { icon: "tv", tone: "out" };
-  if (/airtime|recharge pin|e-pin/.test(text))
-    return { icon: "airtime", tone: "out" };
-  if (/data|\dgb|\dmb/.test(text)) return { icon: "data", tone: "out" };
-  return { icon: "check", tone: "out" };
-}
-
-function notificationDayLabel(createdAt: string, now: Date): string {
-  const day = new Date(createdAt);
-  const startOf = (d: Date) =>
-    new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const diffDays = Math.round((startOf(now) - startOf(day)) / 86_400_000);
-  if (diffDays === 0) return "Today";
-  if (diffDays === 1) return "Yesterday";
-  return day.toLocaleDateString("en-NG", {
-    day: "numeric",
-    month: "short",
-    year: day.getFullYear() === now.getFullYear() ? undefined : "numeric",
-  });
-}
 
 function SvgIcon({
   name,
@@ -2454,6 +2412,26 @@ export default function DashboardClient({
     } finally {
       if (!opts?.backgroundPoll) setVaBusy(false);
     }
+  };
+
+  const closeNotificationsDrawer = useCallback(() => setShowNotificationDrawer(false), []);
+
+  // A notification carries no order id, so its receipt is matched on product, amount and time.
+  const receiptForNotification = ({ product, amount, createdAt }: NotificationOrder) => {
+    const sentAt = Date.parse(createdAt);
+    const matches = transactions.filter(
+      (tx) =>
+        tx.type === "debit" &&
+        tx.title === product &&
+        tx.amount === amount &&
+        tx.createdAt !== undefined &&
+        Math.abs(Date.parse(tx.createdAt) - sentAt) < 120_000,
+    );
+    if (matches.length !== 1) return undefined;
+    return () => {
+      closeNotificationsDrawer();
+      setSelectedTx(matches[0]);
+    };
   };
 
   const openNotificationsDrawer = () => {
@@ -6688,101 +6666,12 @@ export default function DashboardClient({
       {/* DRAWER: NOTIFICATIONS                                                     */}
       {/* ========================================================================= */}
       {showNotificationDrawer && (
-        <div
-          className={styles.modalOverlay}
-          onClick={() => setShowNotificationDrawer(false)}
-        >
-          <div
-            className={`${styles.iosBottomSheet} ${styles.txHistorySheet}`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className={styles.sheetHandle} />
-            <div className={styles.sheetHeaderRow}>
-              <div>
-                <h3 className={styles.sheetTitle}>Notifications</h3>
-                <p className={styles.sheetSub}>
-                  {unreadAtOpen.size > 0
-                    ? `${unreadAtOpen.size} unread`
-                    : "You're all caught up"}
-                </p>
-              </div>
-              <button
-                type="button"
-                className={styles.sheetCloseBtn}
-                onClick={() => setShowNotificationDrawer(false)}
-                aria-label="Close"
-              >
-                <SvgIcon name="close" size={16} />
-              </button>
-            </div>
-
-            <div
-              className={`${styles.txListContainer} ${styles.txHistoryList}`}
-            >
-              {notifications.length > 0 ? (
-                (() => {
-                  const now = new Date();
-                  const groups: {
-                    label: string;
-                    items: typeof notifications;
-                  }[] = [];
-                  for (const notif of notifications) {
-                    const label = notificationDayLabel(notif.created_at, now);
-                    const last = groups[groups.length - 1];
-                    if (last && last.label === label) last.items.push(notif);
-                    else groups.push({ label, items: [notif] });
-                  }
-                  return groups.map((group) => (
-                    <section key={group.label} className={styles.notifGroup}>
-                      <h4 className={styles.notifDayLabel}>{group.label}</h4>
-                      {group.items.map((notif) => {
-                        const { icon, tone } = describeNotification(notif);
-                        const timeStr = new Date(
-                          notif.created_at,
-                        ).toLocaleTimeString("en-NG", {
-                          hour: "numeric",
-                          minute: "2-digit",
-                          hour12: true,
-                        });
-                        return (
-                          <div
-                            key={notif.id}
-                            className={styles.notifRow}
-                            data-tone={tone}
-                            data-unread={
-                              unreadAtOpen.has(notif.id) || undefined
-                            }
-                          >
-                            <span className={styles.notifRowIcon}>
-                              <SvgIcon name={icon} size={18} />
-                            </span>
-                            <div className={styles.notifRowBody}>
-                              <div className={styles.notifRowTop}>
-                                <strong>{notif.title}</strong>
-                                <time dateTime={notif.created_at}>
-                                  {timeStr}
-                                </time>
-                              </div>
-                              <p>{notif.body}</p>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </section>
-                  ));
-                })()
-              ) : (
-                <div className={styles.emptyStateBox}>
-                  <span className={styles.emptyIcon}>
-                    <SvgIcon name="bell" size={24} />
-                  </span>
-                  <strong>No notifications yet</strong>
-                  <p>Purchases, top-ups and refunds will show up here.</p>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+        <NotificationsSheet
+          notifications={notifications}
+          unreadIds={unreadAtOpen}
+          receiptFor={receiptForNotification}
+          onClose={closeNotificationsDrawer}
+        />
       )}
 
       {/* ========================================================================= */}

@@ -29,8 +29,6 @@ export default async function DataBundlesPage({
     { data: productOffers },
     { data: categories },
     { rows: recentPurchases, filter: purchaseFilter },
-    { data: cashbackFlag },
-    { data: activeCoupons },
     { data: recentStatsTx },
   ] = await Promise.all([
     client
@@ -66,18 +64,6 @@ export default async function DataBundlesPage({
       limit: 30,
     }),
     client
-      .from("feature_flags")
-      .select("enabled")
-      .eq("key", "rewards.cashback")
-      .maybeSingle(),
-    client
-      .from("discount_coupons")
-      .select("id,code,discount_type,discount_value,max_discount,service_type,used_count,max_uses,expires_at")
-      .eq("is_active", true)
-      .in("service_type", ["data", "all"])
-      .order("created_at", { ascending: false })
-      .limit(12),
-    client
       .from("service_transactions")
       .select("status,amount,provider_cost,cashback_amount,gross_margin,provider_id,metadata")
       .eq("service_type", "data")
@@ -111,10 +97,7 @@ export default async function DataBundlesPage({
   );
 
   let revenue30d = 0;
-  let supplierCost30d = 0;
   let grossProfit30d = 0;
-  let cashbackCost30d = 0;
-  let discountCost30d = 0;
   let successfulCount = 0;
   let failedCount = 0;
   let pendingCount = 0;
@@ -139,14 +122,10 @@ export default async function DataBundlesPage({
       const cost = Number(row.provider_cost ?? 0);
       const cb = Number(row.cashback_amount ?? 0);
       const margin = Number(row.gross_margin ?? amt - cost - cb);
-      const disc = Number(meta.discountAmount ?? 0);
 
       successfulCount += 1;
       revenue30d += amt;
-      supplierCost30d += cost;
       grossProfit30d += margin;
-      cashbackCost30d += cb;
-      discountCost30d += disc;
 
       netEntry.success += 1;
       netEntry.revenue += amt;
@@ -177,15 +156,9 @@ export default async function DataBundlesPage({
       categories={categories ?? []}
       recentPurchases={enrichedPurchases}
       purchaseFilter={purchaseFilter}
-      cashbackEnabled={Boolean(cashbackFlag?.enabled)}
-      activeCoupons={activeCoupons ?? []}
       analytics={{
         revenue30d,
-        supplierCost30d,
         grossProfit30d,
-        cashbackCost30d,
-        discountCost30d,
-        totalOrders30d: txRows.length,
         successfulCount,
         failedCount,
         pendingCount,

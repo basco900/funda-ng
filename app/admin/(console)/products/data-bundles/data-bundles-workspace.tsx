@@ -78,23 +78,9 @@ function SizeTile({ bundle, offers }: { bundle: Bundle; offers: Offer[] }) {
   );
 }
 
-type DataCoupon = {
-  id: string;
-  code: string;
-  discount_type: string;
-  discount_value: number;
-  max_discount?: number | null;
-  service_type: string;
-  used_count?: number;
-  max_uses?: number | null;
-};
 type DataAnalyticsSummary = {
   revenue30d: number;
-  supplierCost30d: number;
   grossProfit30d: number;
-  cashbackCost30d: number;
-  discountCost30d: number;
-  totalOrders30d: number;
   successfulCount: number;
   failedCount: number;
   pendingCount: number;
@@ -105,11 +91,7 @@ type DataAnalyticsSummary = {
 
 const EMPTY_ANALYTICS: DataAnalyticsSummary = {
   revenue30d: 0,
-  supplierCost30d: 0,
   grossProfit30d: 0,
-  cashbackCost30d: 0,
-  discountCost30d: 0,
-  totalOrders30d: 0,
   successfulCount: 0,
   failedCount: 0,
   pendingCount: 0,
@@ -128,8 +110,6 @@ export default function DataBundlesWorkspace({
   productOffers = [],
   recentPurchases = [],
   purchaseFilter,
-  cashbackEnabled = true,
-  activeCoupons = [],
   analytics = EMPTY_ANALYTICS,
 }: {
   providers: Provider[];
@@ -139,8 +119,6 @@ export default function DataBundlesWorkspace({
   productOffers?: ProductProviderOffer[];
   recentPurchases?: Record<string, unknown>[];
   purchaseFilter?: PurchaseFilter;
-  cashbackEnabled?: boolean;
-  activeCoupons?: DataCoupon[];
   analytics?: DataAnalyticsSummary;
 }) {
   const router = useRouter();
@@ -418,44 +396,6 @@ export default function DataBundlesWorkspace({
             : { label: "Active bundles", value: `${activeBundleCount}/${bundles.length}`, icon: "wifi", tone: "sky" },
         ]}
       />
-
-      {/* Rewards & Promotions Context Strip */}
-      <section className={cn(card, "flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5")}>
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <Link href="/admin/platform/features" className="inline-flex items-center gap-2 text-[13px] font-semibold text-zinc-800 hover:text-primary">
-            <span className={cn("size-2 rounded-full", cashbackEnabled ? "bg-emerald-500" : "bg-zinc-400")} />
-            <span>Cashback {cashbackEnabled ? "Active" : "Paused"}</span>
-            <span className="font-mono text-[12px] font-normal text-zinc-500">
-              {money.format(analytics.cashbackCost30d)} (30d)
-            </span>
-          </Link>
-
-          <span className="hidden h-4 w-px bg-[color:var(--a-border)] sm:inline-block" />
-
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-zinc-800">
-              <AdminIcon name="coupon" className="size-4 text-primary" />
-              Promos
-            </span>
-            {activeCoupons.slice(0, 3).map((c) => (
-              <span
-                key={c.id}
-                className="inline-flex items-center rounded-[7px] bg-a-primary-soft px-2 py-0.5 font-mono text-[11.5px] font-semibold text-primary"
-              >
-                {c.code}
-              </span>
-            ))}
-            <span className="font-mono text-[12px] text-zinc-500">
-              {money.format(analytics.discountCost30d)} redeemed
-            </span>
-          </div>
-        </div>
-
-        <Link href="/admin/growth/coupons" className="inline-flex shrink-0 items-center gap-1 text-[12.5px] font-semibold text-primary hover:underline">
-          Manage promos
-          <AdminIcon name="arrowUpRight" className="size-3.5" />
-        </Link>
-      </section>
 
       {notice ? (
         <div
@@ -965,15 +905,6 @@ export default function DataBundlesWorkspace({
       {/* TAB 3: DATA ANALYTICS (30D) */}
       {activeTab === "analytics" ? (
         <div className="space-y-5">
-          <StatBand
-            stats={[
-              { label: "Total orders", value: analytics.totalOrders30d, icon: "transactions", tone: "violet" },
-              { label: "Supplier cost", value: money.format(analytics.supplierCost30d), icon: "provider", tone: "sky" },
-              { label: "Cashback paid", value: money.format(analytics.cashbackCost30d), icon: "gift", tone: "amber" },
-              { label: "Promo discounts", value: money.format(analytics.discountCost30d), icon: "coupon", tone: "primary" },
-            ]}
-          />
-
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <section className={cn(card, "p-5 sm:p-6")}>
               <SectionTitle title="Performance by Network" count={analytics.byNetwork.length} />
