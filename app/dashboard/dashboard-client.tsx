@@ -1,5 +1,13 @@
 "use client";
 
+import {
+  Clock01Icon,
+  GridViewIcon,
+  Home01Icon,
+  PlusSignIcon,
+  UserCircleIcon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { durationLabel } from "@/lib/test-engine/plan-parser";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -21,6 +29,8 @@ import NotificationsSheet, {
   type NotificationOrder,
 } from "./notifications-sheet";
 import { SERVICE_CATALOG, type CatalogItem } from "./service-catalog";
+import FundaLogo from "@/components/brand/funda-logo";
+import WalletCard from "./wallet-card";
 import { useTheme } from "../../lib/theme";
 import { SpinnerIcon } from "../onboarding/icons";
 import { RECHARGE_DENOMINATIONS, RECHARGE_MAX_QUANTITY, rechargeDeliveryLabel, type RechargeReceipt } from "../../lib/recharge-cards";
@@ -28,34 +38,8 @@ import { RechargePriceSummary, useRechargeAvailability, useRechargeQuote } from 
 import { useRechargeReceipt, withRechargeReceipt } from "./use-recharge-receipt";
 import { rechargeCardPrintHtml } from "../../lib/recharge-card-print";
 import { useRechargeHistory } from "./use-recharge-history";
-
-export type VirtualAccountInfo = {
-  id: string;
-  account_scope: "connected" | "platform" | string;
-  bachs_account_id: string | null;
-  virtual_account_id: string | null;
-  account_number: string | null;
-  account_name: string | null;
-  bank_name: string | null;
-  bank_code: string | null;
-  currency: string;
-  status: "pending" | "active" | "inactive" | "failed" | string;
-  status_reason: string | null;
-  transfer_reference_code: string;
-  known_sender_accounts?: string[];
-  metadata?: {
-    is_temporary?: boolean;
-    temp_checkout_id?: string | null;
-    temp_charge_id?: string | null;
-    temp_expires_at?: string | null;
-    verified_sender_name?: string | null;
-    verified_sender_bank?: string | null;
-    verified_sender_account?: string | null;
-    last_deposit_amount?: number | null;
-    last_deposit_at?: string | null;
-    [key: string]: unknown;
-  };
-};
+import { OwnAccountPanel, type CustomerIdentityInput } from "./own-account-panel";
+import type { CustomerVirtualAccount } from "../../lib/payments/virtual-account-state";
 
 export type TemporaryAccountInfo = {
   checkoutId: string;
@@ -69,7 +53,7 @@ export type TemporaryAccountInfo = {
 };
 
 export interface DashboardClientProps {
-  initialVirtualAccount?: VirtualAccountInfo | null;
+  initialVirtualAccount?: CustomerVirtualAccount | null;
   initialTemporaryAccount?: TemporaryAccountInfo | null;
   user: ProfileCenterUser & {
     firstName: string;
@@ -1418,14 +1402,8 @@ export default function DashboardClient({
       : "500",
   );
   const [isEditingAmount, setIsEditingAmount] = useState(false);
-  const [fundingTab, setFundingTab] = useState<"transfer" | "checkout">(
-    "transfer",
-  );
   const [virtualAccount, setVirtualAccount] =
-    useState<VirtualAccountInfo | null>(initialVirtualAccount ?? null);
-  const [vaBusy, setVaBusy] = useState(false);
-  const [vaBvn, setVaBvn] = useState("");
-  const [showBvnForm, setShowBvnForm] = useState(false);
+    useState<CustomerVirtualAccount | null>(initialVirtualAccount ?? null);
   const [fundingBusy, setFundingBusy] = useState(false);
   const [fundingError, setFundingError] = useState<string | null>(null);
   const [tempAccount, setTempAccount] = useState<TemporaryAccountInfo | null>(
@@ -2320,32 +2298,14 @@ export default function DashboardClient({
     );
   };
 
-  const syncVirtualAccount = async (opts?: {
-    bvn?: string;
-    forceRefresh?: boolean;
-    silent?: boolean;
-    backgroundPoll?: boolean;
-  }) => {
-    if (!opts?.backgroundPoll) setVaBusy(true);
+  const syncVirtualAccount = async (opts?: { silent?: boolean }) => {
     try {
-      const isPost = Boolean(opts?.bvn || opts?.forceRefresh);
-      const res = await fetch("/api/payments/bachs/virtual-account", {
-        method: isPost ? "POST" : "GET",
-        headers: isPost ? { "Content-Type": "application/json" } : undefined,
-        body: isPost
-          ? JSON.stringify({
-              bvn: opts?.bvn,
-              forceRefresh: opts?.forceRefresh,
-            })
-          : undefined,
-        cache: "no-store",
-      });
+      const res = await fetch("/api/payments/bachs/virtual-account", { cache: "no-store" });
       const body = await res.json().catch(() => ({}));
       if (!res.ok)
-        throw new Error(body.error || "Unable to sync virtual account.");
-      if (body.virtualAccount) {
-        setVirtualAccount(body.virtualAccount as VirtualAccountInfo);
-      }
+        throw new Error(body.error || "Unable to refresh your balance.");
+      const account = (body.virtualAccount ?? null) as CustomerVirtualAccount | null;
+      setVirtualAccount(account);
       if (Array.isArray(body.notifications)) {
         setNotifications(body.notifications);
       }
@@ -2353,16 +2313,11 @@ export default function DashboardClient({
         setWalletBalance((prev) => {
           const added = Number((body.balance - prev).toFixed(2));
           if (added > 0) {
-            const vaMeta = (
-              body.virtualAccount as VirtualAccountInfo | undefined
-            )?.metadata;
-            const senderLabel = vaMeta?.verified_sender_bank
-              ? `${vaMeta.verified_sender_bank}${vaMeta.verified_sender_name ? ` • ${vaMeta.verified_sender_name}` : ""}`
-              : "Virtual Account Transfer";
+            const deposit = account?.lastDeposit;
             const creditTx: TransactionItem = {
               id: `va-credit-${Date.now()}`,
-              title: vaMeta?.verified_sender_name
-                ? `Wallet deposit from ${vaMeta.verified_sender_name}`
+              title: deposit?.senderName
+                ? `Wallet deposit from ${deposit.senderName}`
                 : "Virtual Account Deposit",
               category: "funding",
               type: "credit",
@@ -2374,10 +2329,10 @@ export default function DashboardClient({
                 hour12: true,
               }),
               status: "completed",
-              meta: senderLabel,
-              reference: String(
-                vaMeta?.last_deposit_charge_id || `FND-VA-${Date.now()}`,
-              ),
+              meta: deposit?.senderBank
+                ? [deposit.senderBank, deposit.senderName].filter(Boolean).join(" • ")
+                : "Virtual Account Transfer",
+              reference: deposit?.chargeId ?? `FND-VA-${Date.now()}`,
             };
             setTransactions((curr) => [creditTx, ...curr]);
             showToast(
@@ -2386,31 +2341,37 @@ export default function DashboardClient({
             );
             setShowFundModal(false);
             router.refresh();
-          } else if (opts?.forceRefresh && !opts?.bvn && !opts?.silent) {
-            showToast(
-              "Account checked • Waiting for bank confirmation",
-              "info",
-            );
           }
           return body.balance;
         });
       }
-      if (opts?.bvn) {
-        setShowBvnForm(false);
-        setVaBvn("");
-        showToast("Dedicated account request submitted!", "success");
-      }
     } catch (err) {
       if (!opts?.silent) {
         showToast(
-          err instanceof Error
-            ? err.message
-            : "Could not refresh virtual account.",
+          err instanceof Error ? err.message : "Could not refresh your balance.",
           "error",
         );
       }
-    } finally {
-      if (!opts?.backgroundPoll) setVaBusy(false);
+    }
+  };
+
+  const requestOwnAccount = async (identity: CustomerIdentityInput) => {
+    try {
+      const res = await fetch("/api/payments/bachs/virtual-account", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(identity),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) return String(body.error || "Could not set up your account number. Please try again.");
+      const account = body.virtualAccount as CustomerVirtualAccount;
+      setVirtualAccount(account);
+      if (account.state === "rejected") return account.reason ?? "Check your name and BVN, then try again.";
+      if (account.state === "none") return "Your details were not accepted. Please check them and try again.";
+      if (account.state === "active") showToast("Your account number is ready", "success");
+      return null;
+    } catch {
+      return "Check your connection and try again.";
     }
   };
 
@@ -2459,12 +2420,12 @@ export default function DashboardClient({
     }
     // GET reads Funda's own records (wallet balance, account), so polling never hits Bachs.
     const interval = window.setInterval(() => {
-      void syncVirtualAccount({ silent: true, backgroundPoll: true });
+      void syncVirtualAccount({ silent: true });
     }, 5000);
 
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === "visible") {
-        void syncVirtualAccount({ silent: true, backgroundPoll: true });
+        void syncVirtualAccount({ silent: true });
       }
     };
     window.addEventListener("focus", handleVisibilityOrFocus);
@@ -2560,7 +2521,7 @@ export default function DashboardClient({
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
-      await syncVirtualAccount({ forceRefresh: false });
+      await syncVirtualAccount();
       showToast("Wallet balance & account synced", "info");
     } finally {
       setIsRefreshing(false);
@@ -3126,7 +3087,7 @@ export default function DashboardClient({
           className={styles.desktopWordmark}
           aria-label="Funda home"
         >
-          funda<span>.</span>
+          <FundaLogo width={102} decorative />
         </Link>
         <div className={styles.desktopNavActions}>
           <button
@@ -3209,10 +3170,9 @@ export default function DashboardClient({
         <header className={styles.iosTopBar}>
           <div className={styles.brandProfile}>
             <div className={styles.brandBadge}>
-              <span className={styles.brandLetter}>f.</span>
               <div className={styles.brandText}>
                 <span className={styles.appName}>
-                  funda<span className={styles.appNameDot}>.</span>
+                  <FundaLogo width={102} decorative />
                 </span>
                 <span className={styles.liveStatusBeacon}>
                   <i className={styles.beaconDot} /> Ready • ₦ NGN
@@ -3287,174 +3247,23 @@ export default function DashboardClient({
           </div>
         </section>
 
-        {/* ========================================================================= */}
-        {/* HERO: COOL SLEEK FUNDA WALLET CARD                                        */}
-        {/* ========================================================================= */}
-        <section
-          className={styles.walletCardSection}
-          aria-label="Wallet Overview"
-        >
-          <div className={styles.proWalletHeroCard}>
-            <div className={styles.cardInnerGlow} />
-
-            {/* Card Header Row: Phone Number Chip + Controls */}
-            <div className={styles.cardTopRow}>
-              <button
-                type="button"
-                className={styles.virtualAccountChip}
-                onClick={() => {
-                  if (user?.phone) {
-                    copyToClipboard(user.phone, "phone-top");
-                  } else {
-                    setShowAccountDrawer(true);
-                  }
-                }}
-                aria-label={
-                  user?.phone
-                    ? "Copy phone number"
-                    : "Add phone number to account"
-                }
-              >
-                <span className={styles.nigeriaFlagPill}>🇳🇬</span>
-                {user?.phone ? (
-                  <>
-                    <span className={styles.phoneChipValue}>{user.phone}</span>
-                    <span
-                      className={styles.phoneChipEditIcon}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setShowAccountDrawer(true);
-                      }}
-                      aria-label="Edit phone number"
-                    >
-                      <SvgIcon name="pencil" size={10} />
-                    </span>
-                    <span className={styles.phoneChipCopyIcon}>
-                      <SvgIcon
-                        name={copiedField === "phone-top" ? "check" : "copy"}
-                        size={10.5}
-                      />
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span className={styles.phoneChipPlaceholder}>
-                      +234 ••••••••••
-                    </span>
-                    <span
-                      className={styles.phoneChipEditCallout}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setShowAccountDrawer(true);
-                      }}
-                      aria-label="Add phone number"
-                    >
-                      <SvgIcon name="pencil" size={10} />
-                    </span>
-                  </>
-                )}
-              </button>
-
-              <div className={styles.cardRightControls}>
-                <button
-                  type="button"
-                  className={styles.cardHistorySubtleBtn}
-                  onClick={openTxHistory}
-                  aria-label="View transaction history"
-                >
-                  <SvgIcon name="clock" size={13} />
-                  <span>History</span>
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.cardIconBtn} ${isRefreshing ? styles.spinning : ""}`}
-                  onClick={handleRefresh}
-                  aria-label="Refresh wallet balance"
-                >
-                  <SvgIcon name="refresh" size={14} />
-                </button>
-                <button
-                  type="button"
-                  className={styles.cardIconBtn}
-                  onClick={() => setShowBalance(!showBalance)}
-                  aria-label={showBalance ? "Hide balance" : "Show balance"}
-                >
-                  <SvgIcon name={showBalance ? "eye" : "eye-off"} size={14} />
-                </button>
-              </div>
-            </div>
-
-            {/* Balance Left-Aligned Readout */}
-            <div className={styles.balanceLeftBlock}>
-              <span className={styles.balanceSubLabel}>Available Balance</span>
-              <div className={styles.balanceAmountRow}>
-                <span className={styles.currencyPrefix}>₦</span>
-                <strong className={styles.balanceValue}>
-                  {showBalance
-                    ? walletBalance.toLocaleString("en-NG", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })
-                    : "••••••••"}
-                </strong>
-              </div>
-              <div className={styles.cashbackBadgeRow}>
-                <span className={styles.cashbackBadgePill}>
-                  <SvgIcon name="wallet" size={11} />
-                  <span>
-                    Cashback: <strong>₦{cashbackBalance.toFixed(2)}</strong>
-                  </span>
-                </span>
-              </div>
-            </div>
-
-            {/* Wallet actions: primary funding action, then purchase shortcuts */}
-            <div className={styles.heroPrimaryActionRow}>
-              <button
-                type="button"
-                className={styles.fundWalletPrimaryBtn}
-                onClick={() => setShowFundModal(true)}
-              >
-                <span className={styles.actionBtnIcon}>
-                  <SvgIcon name="wallet" size={18} />
-                </span>
-                <span>Fund Wallet</span>
-              </button>
-
-              <button
-                type="button"
-                className={styles.walletSecondaryActionBtn}
-                onClick={() =>
-                  setShowQuickServiceModal(
-                    SERVICES.find((service) => service.id === "data") ||
-                      SERVICES[0],
-                  )
-                }
-              >
-                <span className={styles.actionBtnIcon}>
-                  <SvgIcon name="data" size={17} />
-                </span>
-                <span>Buy Data</span>
-              </button>
-
-              <button
-                type="button"
-                className={styles.walletSecondaryActionBtn}
-                onClick={() =>
-                  setShowQuickServiceModal(
-                    SERVICES.find((service) => service.id === "airtime") ||
-                      SERVICES[1],
-                  )
-                }
-              >
-                <span className={styles.actionBtnIcon}>
-                  <SvgIcon name="airtime" size={17} />
-                </span>
-                <span>Buy Airtime</span>
-              </button>
-            </div>
-          </div>
-        </section>
+        <WalletCard
+          balance={walletBalance}
+          cashback={cashbackBalance}
+          visible={showBalance}
+          onToggleVisible={() => setShowBalance(!showBalance)}
+          refreshing={isRefreshing}
+          onRefresh={handleRefresh}
+          account={
+            virtualAccount?.account_number
+              ? { number: virtualAccount.account_number, bank: virtualAccount.bank_name ?? null }
+              : null
+          }
+          accountCopied={copiedField === "tools-va"}
+          onCopyAccount={(accountNumber) => copyToClipboard(accountNumber, "tools-va")}
+          onFund={() => setShowFundModal(true)}
+          onHistory={openTxHistory}
+        />
 
         {/* ========================================================================= */}
         {/* PRO BENTO UTILITY SERVICES GRID (Data, Airtime, Electricity, etc.)        */}
@@ -3496,7 +3305,7 @@ export default function DashboardClient({
         </section>
 
         {/* ========================================================================= */}
-        {/* QUICK TOOLS: funding account, balance codes, monthly spend                */}
+        {/* QUICK TOOLS: balance codes, monthly spend                */}
         {/* ========================================================================= */}
         <section className={styles.quickToolsSection} aria-label="Quick tools">
           <div className={styles.sectionHeaderRow}>
@@ -3506,46 +3315,6 @@ export default function DashboardClient({
           </div>
 
           <div className={styles.quickToolsGrid}>
-            {virtualAccount?.account_number ? (
-              <button
-                type="button"
-                className={`${styles.quickToolCard} ${styles.quickToolWide}`}
-                onClick={() => {
-                  copyToClipboard(virtualAccount.account_number!, "tools-va");
-                  showToast("Account number copied", "success");
-                }}
-                aria-label="Copy funding account number"
-              >
-                <span className={styles.quickToolIcon}>
-                  <SvgIcon name="bank" size={17} />
-                </span>
-                <span className={styles.quickToolText}>
-                  <small>{virtualAccount.bank_name || "Funding account"}</small>
-                  <strong>{virtualAccount.account_number}</strong>
-                </span>
-                <span className={styles.quickToolAction}>
-                  <SvgIcon name={copiedField === "tools-va" ? "check" : "copy"} size={14} />
-                </span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                className={`${styles.quickToolCard} ${styles.quickToolWide}`}
-                onClick={() => setShowFundModal(true)}
-              >
-                <span className={styles.quickToolIcon}>
-                  <SvgIcon name="bank" size={17} />
-                </span>
-                <span className={styles.quickToolText}>
-                  <small>Funding account</small>
-                  <strong>Get your account</strong>
-                </span>
-                <span className={styles.quickToolAction}>
-                  <SvgIcon name="chevron-right" size={14} />
-                </span>
-              </button>
-            )}
-
             <div className={`${styles.quickToolCard} ${styles.quickToolWide}`}>
               <span className={styles.quickToolIcon}>
                 <SvgIcon name="wallet" size={17} />
@@ -3691,47 +3460,107 @@ export default function DashboardClient({
       )}
 
       <div className={styles.dockBackdropBlur} aria-hidden="true" />
-      <nav className={styles.floatingIosDock} aria-label="Main Navigation">
-        <button
-          type="button"
-          className={`${styles.dockTabBtn} ${activeTab === "home" ? styles.dockTabActive : ""}`}
-          onClick={() => {
-            setActiveTab("home");
-            window.scrollTo({ top: 0, behavior: "smooth" });
-          }}
-        >
-          <span className={styles.dockIconWrapper}>
-            <SvgIcon name="home" size={20} />
-          </span>
-          <span className={styles.dockLabel}>Home</span>
-        </button>
+      <div className={styles.floatingDockShell}>
+        <nav className={styles.floatingIosDock} aria-label="Main Navigation">
+          <button
+            type="button"
+            aria-current={activeTab === "home" ? "page" : undefined}
+            className={`${styles.dockTabBtn} ${activeTab === "home" ? styles.dockTabActive : ""}`}
+            onClick={() => {
+              setActiveTab("home");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          >
+            <span className={styles.dockIconWrapper}>
+              <HugeiconsIcon
+                icon={Home01Icon}
+                size={20}
+                strokeWidth={activeTab === "home" ? 2.25 : 1.75}
+                aria-hidden="true"
+              />
+            </span>
+            <span className={styles.dockLabel}>Home</span>
+          </button>
 
-        <button
-          type="button"
-          className={`${styles.dockTabBtn} ${activeTab === "services" ? styles.dockTabActive : ""}`}
-          onClick={() => {
-            setActiveTab("services");
-            setShowAllServices(true);
-          }}
-        >
-          <span className={styles.dockIconWrapper}>
-            <SvgIcon name="grid" size={20} />
-          </span>
-          <span className={styles.dockLabel}>Services</span>
-        </button>
+          <button
+            type="button"
+            aria-current={activeTab === "services" ? "page" : undefined}
+            className={`${styles.dockTabBtn} ${activeTab === "services" ? styles.dockTabActive : ""}`}
+            onClick={() => {
+              setActiveTab("services");
+              setShowAllServices(true);
+            }}
+          >
+            <span className={styles.dockIconWrapper}>
+              <HugeiconsIcon
+                icon={GridViewIcon}
+                size={20}
+                strokeWidth={activeTab === "services" ? 2.25 : 1.75}
+                aria-hidden="true"
+              />
+            </span>
+            <span className={styles.dockLabel}>Services</span>
+          </button>
 
-        {/* Elevated Floating + Action Button (Opens Quick Bill Purchase Menu) */}
+          <button
+            type="button"
+            aria-current={activeTab === "history" ? "page" : undefined}
+            className={`${styles.dockTabBtn} ${activeTab === "history" ? styles.dockTabActive : ""}`}
+            onClick={() => {
+              setActiveTab("history");
+              openTxHistory();
+            }}
+          >
+            <span className={styles.dockIconWrapper}>
+              <HugeiconsIcon
+                icon={Clock01Icon}
+                size={20}
+                strokeWidth={activeTab === "history" ? 2.25 : 1.75}
+                aria-hidden="true"
+              />
+            </span>
+            <span className={styles.dockLabel}>History</span>
+          </button>
+
+          <button
+            type="button"
+            aria-current={activeTab === "profile" ? "page" : undefined}
+            className={`${styles.dockTabBtn} ${activeTab === "profile" ? styles.dockTabActive : ""}`}
+            onClick={() => {
+              setActiveTab("profile");
+              setShowAccountDrawer(true);
+            }}
+          >
+            <span className={styles.dockIconWrapper}>
+              <HugeiconsIcon
+                icon={UserCircleIcon}
+                size={20}
+                strokeWidth={activeTab === "profile" ? 2.25 : 1.75}
+                aria-hidden="true"
+              />
+            </span>
+            <span className={styles.dockLabel}>Profile</span>
+          </button>
+        </nav>
+
+        {/* Detached Matte Quick Action Button */}
         <div className={styles.dockCenterElevatedContainer}>
           <button
             type="button"
             className={`${styles.dockCenterFloatingBtn} ${showQuickActionDockMenu ? styles.dockCenterActive : ""}`}
             onClick={() => setShowQuickActionDockMenu(!showQuickActionDockMenu)}
             aria-label="Quick Pay"
+            aria-expanded={showQuickActionDockMenu}
           >
-            <SvgIcon name="plus" size={20} />
+            <HugeiconsIcon
+              icon={PlusSignIcon}
+              size={22}
+              strokeWidth={2}
+              aria-hidden="true"
+            />
           </button>
 
-          {/* Floating Popup Menu from Central + Button */}
+          {/* Floating Popup Menu from Quick Action Button */}
           {showQuickActionDockMenu && (
             <div className={styles.quickActionFloatingMenu}>
               <div className={styles.quickMenuHeader}>
@@ -3821,35 +3650,7 @@ export default function DashboardClient({
             </div>
           )}
         </div>
-
-        <button
-          type="button"
-          className={`${styles.dockTabBtn} ${activeTab === "history" ? styles.dockTabActive : ""}`}
-          onClick={() => {
-            setActiveTab("history");
-            openTxHistory();
-          }}
-        >
-          <span className={styles.dockIconWrapper}>
-            <SvgIcon name="clock" size={20} />
-          </span>
-          <span className={styles.dockLabel}>History</span>
-        </button>
-
-        <button
-          type="button"
-          className={`${styles.dockTabBtn} ${activeTab === "profile" ? styles.dockTabActive : ""}`}
-          onClick={() => {
-            setActiveTab("profile");
-            setShowAccountDrawer(true);
-          }}
-        >
-          <span className={styles.dockIconWrapper}>
-            <SvgIcon name="user" size={20} />
-          </span>
-          <span className={styles.dockLabel}>Profile</span>
-        </button>
-      </nav>
+      </div>
 
       {/* ========================================================================= */}
       {/* TRANSACTION HISTORY SHEET                                                 */}
@@ -4081,6 +3882,7 @@ export default function DashboardClient({
       {showFundModal && (
         <div
           className={styles.modalOverlay}
+          data-fund-modal
           onClick={() => setShowFundModal(false)}
         >
           <div
@@ -4106,7 +3908,18 @@ export default function DashboardClient({
             </div>
 
             <div className={styles.modalForm}>
-              {/* Single Continuous Minimal Flow: Enter Amount + Inline Get Account Button */}
+              <OwnAccountPanel
+                account={virtualAccount}
+                fullName={user.fullName}
+                copied={copiedField === "own-va"}
+                onCopy={() => {
+                  copyToClipboard(virtualAccount?.account_number ?? "", "own-va");
+                  showToast("Account number copied", "success");
+                }}
+                onSubmit={requestOwnAccount}
+              >
+              {/* A one-time account, or one still waiting for its transfer. */}
+              {virtualAccount?.state !== "active" || tempAccount ? <>
               <div className={styles.fundAmountEntryForm}>
                 <div className={styles.fundAmountInputGroup}>
                   <label
@@ -4395,6 +4208,8 @@ export default function DashboardClient({
                     </div>
                   </div>
                 )}
+              </> : null}
+              </OwnAccountPanel>
             </div>
           </div>
         </div>

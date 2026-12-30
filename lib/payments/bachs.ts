@@ -1,6 +1,7 @@
 // server-side only payment utilities
-import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { createHmac, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { createAdminClient } from "../supabase/admin";
+import { readBachsAccountState, type BachsAccount } from "./virtual-account-state";
 
 const liveBaseUrl = "https://api.bachs.io";
 const sandboxBaseUrl = "https://sandbox-api.bachs.io";
@@ -381,7 +382,7 @@ export function verifyBachsWebhook(rawBody: string, timestamp: string | null, si
 // Virtual accounts
 // ---------------------------------------------------------------------------
 
-export type BachsVirtualAccount = {
+type BachsVirtualAccount = {
   id: string;
   account_number: string;
   account_name?: string | null;
@@ -423,7 +424,7 @@ function assertVirtualAccount(value: BachsVirtualAccount | null | undefined) {
 }
 
 /** Idempotent: Bachs returns the same permanent account for repeated calls. */
-export async function createOrGetBachsVirtualAccount(accountId: string | null, idempotencyKey: string) {
+async function createOrGetBachsVirtualAccount(accountId: string, idempotencyKey: string) {
   const account = await bachsRequest<BachsVirtualAccount>("/v1/virtual-accounts", {
     accountId,
     idempotencyKey,
@@ -470,66 +471,6 @@ async function updateVirtualAccountRow(id: string, values: Partial<UserVirtualAc
   return data as UserVirtualAccountRow;
 }
 
-function splitName(fullName: string) {
-  const parts = fullName.trim().split(/\s+/).filter(Boolean);
-  return { firstName: parts[0] ?? "", lastName: parts.slice(1).join(" ") || parts[0] || "" };
-}
-
-function representativeFor(input: { bvn?: string | null; firstName?: string | null; lastName?: string | null; fullName: string }) {
-  const bvn = input.bvn?.replace(/\D/g, "");
-  if (bvn && /^\d{11}$/.test(bvn)) {
-    const fallback = splitName(input.fullName);
-    return {
-      source: "customer" as const,
-      firstName: input.firstName?.trim() || fallback.firstName,
-      lastName: input.lastName?.trim() || fallback.lastName,
-      bvn,
-    };
-  }
-  const platformBvn = process.env.BACHS_REPRESENTATIVE_BVN?.replace(/\D/g, "");
-  const firstName = process.env.BACHS_REPRESENTATIVE_FIRST_NAME?.trim();
-  const lastName = process.env.BACHS_REPRESENTATIVE_LAST_NAME?.trim();
-  if (platformBvn && /^\d{11}$/.test(platformBvn) && firstName && lastName) {
-    return { source: "platform" as const, firstName, lastName, bvn: platformBvn };
-  }
-  return null;
-}
-
-async function ensureConnectedAccount(row: UserVirtualAccountRow, input: { userId: string; email: string; fullName: string }) {
-  if (row.bachs_account_id) return row;
-  const account = await bachsRequest<{ id: string }>("/v1/accounts", {
-    idempotencyKey: `funda_conn_acct_${input.userId}`,
-    body: {
-      contact_email: input.email,
-      display_name: `Funda - ${input.fullName}`.slice(0, 80),
-      country: "NG",
-      metadata: { funda_user_id: input.userId },
-      configuration: {
-        merchant: { capabilities: { virtual_accounts: { requested: true } } },
-        recipient: { capabilities: { transfers: { requested: true } } },
-      },
-    },
-  });
-  if (!account?.id?.startsWith("acct_")) throw new Error("Bachs returned an invalid connected account.");
-  return updateVirtualAccountRow(row.id, { bachs_account_id: account.id });
-}
-
-/** The BVN is sent to Bachs only; it is never stored or logged by Funda. */
-async function submitRepresentative(row: UserVirtualAccountRow, representative: NonNullable<ReturnType<typeof representativeFor>>) {
-  await bachsRequest(`/v1/accounts/${encodeURIComponent(String(row.bachs_account_id))}`, {
-    idempotencyKey: `funda_rep_${row.user_id}_${representative.source}`,
-    body: {
-      first_name: representative.firstName,
-      last_name: representative.lastName,
-      id_numbers: [{ type: "bvn", value: representative.bvn, issuing_country: "NG" }],
-      relationship: { representative: true },
-    },
-  });
-  return updateVirtualAccountRow(row.id, {
-    metadata: { ...(row.metadata ?? {}), representative_submitted: true, representative_source: representative.source },
-  });
-}
-
 function withoutTemporary(metadata: Record<string, unknown> | null) {
   const next = { ...(metadata ?? {}) };
   delete next.is_temporary;
@@ -557,87 +498,156 @@ async function restoreExpiredTemporaryAccount(row: UserVirtualAccountRow) {
   });
 }
 
-export async function provisionOrSyncUserVirtualAccount(input: {
-  userId: string;
-  email: string;
-  fullName: string;
-  bvn?: string | null;
-  firstName?: string | null;
-  lastName?: string | null;
-  forceRefresh?: boolean;
-}) {
-  let row = await restoreExpiredTemporaryAccount(await loadOrCreateVirtualAccountRow(input.userId));
+const checkIntervalMs = 30_000;
+const maxIdentityAttemptsPerDay = 3;
 
-  const hasBvn = Boolean(input.bvn);
-  const settled = row.status === "active" && row.account_number && row.account_scope === "connected";
-  if (settled && !hasBvn) return row;
-  if (row.account_number && !input.forceRefresh && !hasBvn) return row;
-  // Throttle provider calls: a recent attempt is reused unless the customer is submitting a BVN.
-  const lastAttempt = typeof row.metadata?.last_sync_attempt_at === "string" ? Date.parse(row.metadata.last_sync_attempt_at) : 0;
-  if (!hasBvn && Date.now() - lastAttempt < 30_000) return row;
-  row = await updateVirtualAccountRow(row.id, { metadata: { ...(row.metadata ?? {}), last_sync_attempt_at: new Date().toISOString() } });
+type CustomerIdentity = { firstName: string; lastName: string; bvn: string };
 
-  let connectedReason: string | null = null;
-  try {
-    row = await ensureConnectedAccount(row, input);
-    const representative = representativeFor(input);
-    const submitted = row.metadata?.representative_submitted === true;
-    const upgradingToCustomerBvn = representative?.source === "customer" && row.metadata?.representative_source !== "customer";
-    if (representative && (!submitted || upgradingToCustomerBvn)) {
-      row = await submitRepresentative(row, representative);
-    }
-    if (!representative && !submitted) {
-      connectedReason = "Add your BVN to activate a dedicated account number.";
-    } else {
-      const account = await createOrGetBachsVirtualAccount(row.bachs_account_id, `funda_conn_va_${input.userId}`);
-      const details = {
-        account_scope: "connected" as const,
-        virtual_account_id: account.id,
-        account_number: account.account_number,
-        account_name: account.account_name ?? null,
-        bank_name: account.bank_name ?? null,
-        bank_code: account.bank_code ?? null,
-      };
-      return updateVirtualAccountRow(row.id, { ...details, status: "active", status_reason: null, metadata: withoutTemporary(row.metadata) });
-    }
-  } catch (error) {
-    // Capability still activating (live mode) or Connect not enabled: fall back to the platform account below.
-    connectedReason = error instanceof BachsApiError ? "Your dedicated account is being activated." : "Dedicated account is temporarily unavailable.";
+function recentIdentityAttempts(row: UserVirtualAccountRow) {
+  const saved = row.metadata?.identity_attempts;
+  const dayAgo = Date.now() - 24 * 60 * 60_000;
+  return Array.isArray(saved) ? saved.filter((at): at is string => typeof at === "string" && Date.parse(at) > dayAgo) : [];
+}
+
+async function findVirtualAccountRow(column: "user_id" | "bachs_account_id", value: string) {
+  const { data, error } = await createAdminClient().from("user_virtual_accounts").select(virtualAccountColumns).eq(column, value).maybeSingle();
+  if (error) throw new Error("Virtual account lookup failed.");
+  return data as UserVirtualAccountRow | null;
+}
+
+/** Copies Bachs' current decision onto the customer's record, issuing the number once it is allowed. */
+async function syncWithBachs(row: UserVirtualAccountRow) {
+  if (!row.bachs_account_id) return row;
+  const account = await bachsRequest<BachsAccount>(`/v1/accounts/${encodeURIComponent(row.bachs_account_id)}`);
+  const { state, reason } = readBachsAccountState(account);
+  const metadata = { ...withoutTemporary(row.metadata), identity_state: state };
+  if (state !== "active") {
+    return updateVirtualAccountRow(row.id, { status: "pending", status_reason: reason, metadata });
   }
-
-  if (row.account_number && row.account_scope === "platform") {
-    return updateVirtualAccountRow(row.id, { status_reason: `${connectedReason ?? ""} Include ${row.transfer_reference_code} in your transfer narration.`.trim() });
-  }
-  const platform = await createOrGetBachsVirtualAccount(null, "funda_platform_va");
+  const issued = await createOrGetBachsVirtualAccount(row.bachs_account_id, `funda_conn_va_${row.user_id}`);
   return updateVirtualAccountRow(row.id, {
-    account_scope: "platform",
-    virtual_account_id: platform.id,
-    account_number: platform.account_number,
-    account_name: platform.account_name ?? null,
-    bank_name: platform.bank_name ?? null,
-    bank_code: platform.bank_code ?? null,
+    account_scope: "connected",
+    virtual_account_id: issued.id,
+    account_number: issued.account_number,
+    account_name: issued.account_name ?? null,
+    bank_name: issued.bank_name ?? null,
+    bank_code: issued.bank_code ?? null,
     status: "active",
-    status_reason: `${connectedReason ?? ""} Include ${row.transfer_reference_code} in your transfer narration.`.trim(),
+    status_reason: null,
+    metadata,
   });
 }
 
-/** Called when Bachs reports the virtual_accounts capability active for a connected account. */
-export async function activateConnectedVirtualAccount(accountId: string) {
-  const admin = createAdminClient();
-  const { data, error } = await admin.from("user_virtual_accounts").select(virtualAccountColumns).eq("bachs_account_id", accountId).maybeSingle();
-  if (error) throw new Error("Virtual account lookup failed.");
-  if (!data) return null;
-  const row = data as UserVirtualAccountRow;
-  const account = await createOrGetBachsVirtualAccount(accountId, `funda_conn_va_${row.user_id}`);
-  const details = {
-    account_scope: "connected" as const,
-    virtual_account_id: account.id,
-    account_number: account.account_number,
-    account_name: account.account_name ?? null,
-    bank_name: account.bank_name ?? null,
-    bank_code: account.bank_code ?? null,
-  };
-  return updateVirtualAccountRow(row.id, { ...details, status: "active", status_reason: null, metadata: withoutTemporary(row.metadata) });
+/** Read path: contacts Bachs only while the customer's details are being checked, and never more than twice a minute. */
+export async function getUserVirtualAccount(userId: string) {
+  const found = await findVirtualAccountRow("user_id", userId);
+  if (!found) return null;
+  const row = await restoreExpiredTemporaryAccount(found);
+  const lastCheck = typeof row.metadata?.last_sync_attempt_at === "string" ? Date.parse(row.metadata.last_sync_attempt_at) : 0;
+  if (row.metadata?.identity_state !== "checking" || Date.now() - lastCheck < checkIntervalMs) return row;
+  const claimed = await updateVirtualAccountRow(row.id, { metadata: { ...row.metadata, last_sync_attempt_at: new Date().toISOString() } });
+  try {
+    return await syncWithBachs(claimed);
+  } catch (error) {
+    // The webhook or the next read settles it; the customer still gets their balance.
+    console.error("Virtual account check failed", error instanceof Error ? error.message : error);
+    return claimed;
+  }
+}
+
+async function ensureConnectedAccount(row: UserVirtualAccountRow, email: string) {
+  if (row.bachs_account_id) return row;
+  // Nothing here takes payments, so Bachs asks only for the person's name and BVN.
+  const account = await bachsRequest<{ id?: string }>("/v1/accounts", {
+    idempotencyKey: `funda_connect_${row.user_id}`,
+    body: {
+      contact_email: email,
+      display_name: "Funda",
+      country: "NG",
+      entity_type: "individual",
+      capabilities: {
+        ngn_virtual_accounts: { requested: true },
+        payouts: { requested: true },
+        platform_transfers: { requested: true },
+      },
+    },
+  });
+  if (!account?.id) throw new Error("Bachs returned an invalid connected account.");
+  return updateVirtualAccountRow(row.id, { bachs_account_id: account.id });
+}
+
+type BachsPerson = { id: string; relationship?: { representative?: boolean } | null };
+
+/** The BVN goes to Bachs only; Funda never stores or logs it. */
+async function sendIdentity(accountId: string, identity: CustomerIdentity) {
+  const path = `/v1/accounts/${encodeURIComponent(accountId)}`;
+  const listed = await bachsRequest<{ items?: BachsPerson[] | null } | BachsPerson[]>(`${path}/persons`);
+  const persons = Array.isArray(listed) ? listed : (listed.items ?? []);
+  // Naming the existing person corrects them; leaving the id out would add a second one.
+  const existing = persons.find((person) => person.relationship?.representative) ?? persons[0];
+  await bachsRequest(path, {
+    idempotencyKey: `funda_identity_${randomUUID()}`,
+    body: {
+      display_name: `Funda - ${identity.firstName} ${identity.lastName}`.slice(0, 80),
+      fields: {
+        persons: [
+          {
+            ...(existing ? { id: existing.id } : {}),
+            first_name: identity.firstName,
+            last_name: identity.lastName,
+            bvn: identity.bvn,
+            relationship: { representative: true },
+          },
+        ],
+      },
+    },
+  });
+}
+
+/** Submits the customer's own name and BVN so Bachs can issue their permanent account number. */
+export async function requestUserVirtualAccount(input: CustomerIdentity & { userId: string; email: string }) {
+  let row = await restoreExpiredTemporaryAccount(await loadOrCreateVirtualAccountRow(input.userId));
+  if (row.account_scope === "connected" && row.status === "active" && row.account_number) return row;
+  // Bachs ignores details sent again while it is still checking the last ones.
+  if (row.metadata?.identity_state === "checking") {
+    row = await syncWithBachs(row);
+    if (row.metadata?.identity_state === "checking" || row.status === "active") return row;
+  }
+  const attempts = recentIdentityAttempts(row);
+  if (attempts.length >= maxIdentityAttemptsPerDay) {
+    throw new PaymentCustomerError("You've tried 3 times today. Please try again tomorrow.");
+  }
+
+  try {
+    row = await ensureConnectedAccount(row, input.email);
+    await sendIdentity(String(row.bachs_account_id), input);
+  } catch (error) {
+    if (error instanceof BachsApiError && error.errorCode === "account_write_in_progress") {
+      throw new PaymentCustomerError("Your details are still saving. Please try again in a moment.");
+    }
+    if (error instanceof BachsApiError && error.errorCode === "email_not_persons_own") {
+      throw new PaymentCustomerError("Use a personal email address on your Funda profile, then try again.");
+    }
+    throw error;
+  }
+
+  row = await updateVirtualAccountRow(row.id, {
+    status: "pending",
+    status_reason: null,
+    metadata: { ...withoutTemporary(row.metadata), identity_state: "checking", identity_attempts: [...attempts, new Date().toISOString()] },
+  });
+  try {
+    return await syncWithBachs(row);
+  } catch (error) {
+    console.error("Virtual account check failed", error instanceof Error ? error.message : error);
+    return row;
+  }
+}
+
+/** Called when Bachs reports a change on a customer's account. */
+export async function syncConnectedAccount(accountId: string) {
+  const row = await findVirtualAccountRow("bachs_account_id", accountId);
+  return row ? syncWithBachs(row) : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -680,6 +690,9 @@ export async function creditUserFromVirtualAccountDeposit(input: {
 
 const maxSweepAttempts = 8;
 
+/** The money is safe but cannot move yet (usually still settling), so these never use up an attempt. */
+const sweepWaitCodes = new Set(["INSUFFICIENT_BALANCE", "ORGANIZATION_IN_DEBT", "PAYOUTS_PAUSED", "IDEMPOTENCY_IN_PROGRESS"]);
+
 /** Persists the sweep before any network call so failures are always visible and retried. */
 export async function recordConnectedAccountSweep(input: { chargeId: string; accountId: string; amount: string }) {
   if (!moneyPattern.test(input.amount) || Number(input.amount) <= 0) return;
@@ -713,17 +726,18 @@ export async function executeConnectedAccountSweep(chargeId: string) {
       .eq("id", sweep.id);
     return "succeeded";
   } catch (error) {
-    const attempts = sweep.attempts + 1;
-    const definitive = error instanceof BachsApiError && error.definitive;
+    const waiting = error instanceof BachsApiError && sweepWaitCodes.has(error.errorCode ?? "");
+    const attempts = waiting ? sweep.attempts : sweep.attempts + 1;
+    const definitive = !waiting && error instanceof BachsApiError && error.definitive;
     await admin
       .from("connected_account_sweeps")
       .update({
-        status: definitive || attempts >= maxSweepAttempts ? "failed" : "pending",
+        status: definitive || (!waiting && attempts >= maxSweepAttempts) ? "failed" : "pending",
         attempts,
         last_error: (error instanceof Error ? error.message : "Sweep failed.").slice(0, 500),
       })
       .eq("id", sweep.id);
-    return "error";
+    return waiting ? "waiting" : "error";
   }
 }
 

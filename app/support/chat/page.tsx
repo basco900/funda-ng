@@ -1,3 +1,4 @@
+import FundaLogo from "@/components/brand/funda-logo";
 import type { Metadata } from "next";
 import Link from "next/link";
 import DedicatedChatClient from "./dedicated-chat-client";
@@ -24,6 +25,7 @@ export default function DedicatedChatPage() {
         <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
           <Link
             href="/"
+            aria-label="Funda home"
             style={{
               fontSize: "22px",
               fontWeight: 800,
@@ -32,7 +34,7 @@ export default function DedicatedChatPage() {
               textDecoration: "none",
             }}
           >
-            funda<span style={{ color: "#d9b46a" }}>.</span>
+            <FundaLogo width={104} decorative />
           </Link>
           <span style={{ height: "16px", width: "1px", background: "var(--border)" }} />
           <span style={{ fontSize: "14px", fontWeight: 600, color: "var(--text-primary)" }}>

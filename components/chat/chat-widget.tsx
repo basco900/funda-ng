@@ -1,5 +1,6 @@
 "use client";
 
+import FundaLogo from "@/components/brand/funda-logo";
 import { createContext, useContext, useEffect, useState, useRef, useCallback, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 
@@ -362,7 +363,7 @@ export default function ChatWidget({ children }: { children: ReactNode }) {
                   fontSize: "16px",
                 }}
               >
-                f.
+                <FundaLogo variant="mark" width={18} tone="white" decorative />
               </div>
               <div>
                 <div style={{ fontSize: "15px", fontWeight: 700, letterSpacing: "-0.01em", display: "flex", alignItems: "center", gap: "6px" }}>

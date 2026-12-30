@@ -1,9 +1,9 @@
 import { after } from "next/server";
 import {
-  activateConnectedVirtualAccount,
   creditUserFromVirtualAccountDeposit,
   executeConnectedAccountSweep,
   recordConnectedAccountSweep,
+  syncConnectedAccount,
   verifyBachsWebhook,
 } from "@/lib/payments/bachs";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -86,14 +86,16 @@ export async function POST(request: Request) {
 
   const admin = createAdminClient();
 
-  // 1. Dedicated virtual account becomes available once the capability is active.
-  if (event.type === "capability.updated") {
+  // 1. Bachs decided on a customer's details, or their account number became available.
+  if (event.type === "capability.updated" || event.type === "account.updated") {
     const connectedAccountId = event.account || event.data.account || null;
-    if (event.data.capability === "virtual_accounts" && event.data.status === "active" && connectedAccountId?.startsWith("acct_")) {
+    // capability.updated still reports the capability under its old name.
+    const relevant = event.type === "account.updated" || event.data.capability === "ngn_virtual_accounts" || event.data.capability === "virtual_accounts";
+    if (relevant && connectedAccountId?.startsWith("acct_")) {
       try {
-        await activateConnectedVirtualAccount(connectedAccountId);
+        await syncConnectedAccount(connectedAccountId);
       } catch {
-        return retryLater("Temporary failure provisioning virtual account.");
+        return retryLater("Temporary failure updating the customer's account.");
       }
     }
     return received();

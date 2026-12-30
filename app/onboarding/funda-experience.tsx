@@ -1,5 +1,7 @@
 "use client";
 
+import FundaLogo from "@/components/brand/funda-logo";
+
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -293,7 +295,7 @@ export default function FundaExperience({ stories }: FundaExperienceProps) {
         </div>
         <header className={styles.header}>
           <Link href="/" className={styles.wordmark} aria-label="Funda home" onClick={() => { setMenuOpen(false); closeSheet(); }}>
-            funda<span>.</span>
+            <FundaLogo width={108} decorative />
           </Link>
           
           <div className={styles.headerActions}>
@@ -435,7 +437,7 @@ export default function FundaExperience({ stories }: FundaExperienceProps) {
 
       <aside className={`${styles.sidebarDrawer} ${menuOpen ? styles.sidebarDrawerOpen : ""}`} aria-label="Main menu">
         <div className={styles.drawerHeader}>
-          <span className={styles.drawerWordmark}>funda<span>.</span></span>
+          <span className={styles.drawerWordmark}><FundaLogo width={100} /></span>
           <button type="button" className={styles.drawerCloseBtn} onClick={() => setMenuOpen(false)} aria-label="Close menu">
             <CloseIcon size={18} />
           </button>

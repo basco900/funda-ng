@@ -4,6 +4,7 @@ import { onboardingStepFor, profileNameFor } from "../../lib/auth/onboarding";
 import { getSupabaseConfig } from "../../lib/supabase/config";
 import { createAdminClient } from "../../lib/supabase/admin";
 import { createClient } from "../../lib/supabase/server";
+import { toCustomerVirtualAccount } from "../../lib/payments/virtual-account-state";
 import { decryptPins } from "../../lib/security/pin-vault";
 import DashboardClient from "./dashboard-client";
 
@@ -59,7 +60,7 @@ export default async function DashboardPage() {
       .limit(20),
     admin
       .from("user_virtual_accounts")
-      .select("id, account_scope, bachs_account_id, virtual_account_id, account_number, account_name, bank_name, bank_code, currency, status, status_reason, transfer_reference_code, known_sender_accounts, metadata")
+      .select("account_scope, account_number, account_name, bank_name, status, status_reason, metadata")
       .eq("user_id", user.id)
       .maybeSingle(),
     admin
@@ -264,7 +265,7 @@ export default async function DashboardPage() {
       initialCashbackEarned={Number(cashbackEarned ?? 0)}
       initialTransactions={initialTransactions}
       initialNotifications={notificationsData ?? []}
-        initialVirtualAccount={virtualAccountData ?? null}
+        initialVirtualAccount={toCustomerVirtualAccount(virtualAccountData)}
         initialTemporaryAccount={initialTemporaryAccount}
       />
     </>

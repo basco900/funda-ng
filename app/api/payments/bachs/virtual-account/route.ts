@@ -1,25 +1,20 @@
-import {
-  PaymentCustomerError,
-  provisionOrSyncUserVirtualAccount,
-} from "@/lib/payments/bachs";
+import { PaymentCustomerError, getUserVirtualAccount, requestUserVirtualAccount } from "@/lib/payments/bachs";
+import { toCustomerVirtualAccount } from "@/lib/payments/virtual-account-state";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 
+const noStore = { "Cache-Control": "no-store" };
+const namePattern = /^\p{L}[\p{L}\p{M}'’. -]{1,59}$/u;
+
+const rejected = (error: string, status = 400) => Response.json({ error }, { status, headers: noStore });
+
 // Provider and configuration details stay in server logs, never in the response.
 function failure(error: unknown, fallback: string) {
-  if (error instanceof PaymentCustomerError) {
-    return Response.json(
-      { error: error.message },
-      { status: 400, headers: { "Cache-Control": "no-store" } },
-    );
-  }
+  if (error instanceof PaymentCustomerError) return rejected(error.message);
   console.error("Virtual account request failed", error instanceof Error ? error.message : error);
-  return Response.json(
-    { error: fallback },
-    { status: 502, headers: { "Cache-Control": "no-store" } },
-  );
+  return rejected(fallback, 502);
 }
 
 export async function GET() {
@@ -28,44 +23,12 @@ export async function GET() {
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) {
-      return Response.json(
-        { error: "Authentication required." },
-        { status: 401 },
-      );
-    }
-    if (!user.email) {
-      return Response.json(
-        { error: "Add a verified email address to get a funding account number." },
-        { status: 400, headers: { "Cache-Control": "no-store" } },
-      );
-    }
+    if (!user) return rejected("Authentication required.", 401);
 
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("full_name")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    const fullName =
-      profile?.full_name ||
-      String(user.user_metadata?.full_name || "Funda Customer");
-
-    // Read path: talks to Bachs only while the customer has no account number yet (throttled).
-    const virtualAccount = await provisionOrSyncUserVirtualAccount({
-      userId: user.id,
-      email: user.email,
-      fullName,
-    });
-
-    const admin = createAdminClient();
+    const row = await getUserVirtualAccount(user.id);
     const [{ data: wallet }, { data: notifications }] = await Promise.all([
-      supabase
-        .from("wallets")
-        .select("available_balance")
-        .eq("user_id", user.id)
-        .maybeSingle(),
-      admin
+      supabase.from("wallets").select("available_balance").eq("user_id", user.id).maybeSingle(),
+      createAdminClient()
         .from("user_notifications")
         .select("id, title, body, kind, read_at, created_at")
         .eq("user_id", user.id)
@@ -75,11 +38,11 @@ export async function GET() {
 
     return Response.json(
       {
-        virtualAccount,
+        virtualAccount: toCustomerVirtualAccount(row),
         balance: Number(wallet?.available_balance ?? 0),
         notifications: notifications ?? [],
       },
-      { headers: { "Cache-Control": "no-store" } },
+      { headers: noStore },
     );
   } catch (error) {
     return failure(error, "Could not load your funding account right now.");
@@ -92,88 +55,20 @@ export async function POST(request: Request) {
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) {
-      return Response.json(
-        { error: "Authentication required." },
-        { status: 401 },
-      );
-    }
+    if (!user) return rejected("Authentication required.", 401);
+    if (!user.email) return rejected("Add an email address to your profile first.");
 
-    const body = (await request.json().catch(() => ({}))) as {
-      bvn?: string;
-      firstName?: string;
-      lastName?: string;
-      forceRefresh?: boolean;
-    };
+    const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+    const field = (name: string) => (typeof body[name] === "string" ? body[name].trim().replace(/\s+/g, " ") : "");
+    const firstName = field("firstName");
+    const lastName = field("lastName");
+    const bvn = field("bvn");
+    if (!namePattern.test(firstName) || !namePattern.test(lastName)) return rejected("Enter your first and last name.");
+    if (!/^\d{11}$/.test(bvn)) return rejected("Enter a valid 11-digit BVN.");
 
-    if (!user.email) {
-      return Response.json(
-        { error: "Add a verified email address to get a funding account number." },
-        { status: 400, headers: { "Cache-Control": "no-store" } },
-      );
-    }
-    if (body.bvn && !/^\d{11}$/.test(body.bvn.replace(/\D/g, ""))) {
-      return Response.json(
-        { error: "Enter a valid 11-digit BVN." },
-        { status: 400 },
-      );
-    }
-
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("full_name, display_name")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    const fullName =
-      profile?.full_name ||
-      String(user.user_metadata?.full_name || "Funda Customer");
-
-    const virtualAccount = await provisionOrSyncUserVirtualAccount({
-      userId: user.id,
-      email: user.email,
-      fullName,
-      bvn: body.bvn ?? null,
-      firstName: body.firstName ?? null,
-      lastName: body.lastName ?? null,
-      forceRefresh: Boolean(body.forceRefresh || body.bvn),
-    });
-
-    const admin = createAdminClient();
-
-    const [
-      { data: wallet },
-      { data: updatedProfile },
-      { data: notifications },
-    ] = await Promise.all([
-      supabase
-        .from("wallets")
-        .select("available_balance")
-        .eq("user_id", user.id)
-        .maybeSingle(),
-      supabase
-        .from("profiles")
-        .select("full_name, display_name")
-        .eq("id", user.id)
-        .maybeSingle(),
-      admin
-        .from("user_notifications")
-        .select("id, title, body, kind, read_at, created_at")
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false })
-        .limit(35),
-    ]);
-
-    return Response.json(
-      {
-        virtualAccount,
-        balance: Number(wallet?.available_balance ?? 0),
-        profile: updatedProfile ?? profile ?? null,
-        notifications: notifications ?? [],
-      },
-      { headers: { "Cache-Control": "no-store" } },
-    );
+    const row = await requestUserVirtualAccount({ userId: user.id, email: user.email, firstName, lastName, bvn });
+    return Response.json({ virtualAccount: toCustomerVirtualAccount(row) }, { headers: noStore });
   } catch (error) {
-    return failure(error, "Could not set up your funding account right now. Please try again shortly.");
+    return failure(error, "Could not set up your account number right now. Please try again shortly.");
   }
 }

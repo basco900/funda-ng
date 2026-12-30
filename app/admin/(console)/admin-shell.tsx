@@ -1,5 +1,7 @@
 "use client";
 
+import FundaLogo from "@/components/brand/funda-logo";
+
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
@@ -160,8 +162,16 @@ export default function AdminShell({ admin, children }: { admin: AdminSession; c
       >
         <div className={cn("flex h-16 flex-shrink-0 items-center", compact ? "justify-center px-1.5" : "justify-between px-3.5")}>
           <Link href="/admin/dashboard" className="flex min-w-0 items-center gap-2" aria-label="Funda Admin">
-            <span className="flex h-7.5 w-7.5 shrink-0 items-center justify-center rounded-[8px] bg-primary text-[12px] font-semibold tracking-tight text-white">f.</span>
-            {!compact && <span className="truncate text-[14px] leading-none font-semibold tracking-tight text-zinc-900">Funda Admin</span>}
+            {compact ? (
+              <span className="flex h-7.5 w-7.5 shrink-0 items-center justify-center rounded-[8px] bg-primary">
+                <FundaLogo variant="mark" width={15} tone="white" decorative />
+              </span>
+            ) : (
+              <>
+                <FundaLogo width={94} decorative />
+                <span className="text-[11px] font-medium text-zinc-500">Admin</span>
+              </>
+            )}
           </Link>
 
           {!collapsed && (

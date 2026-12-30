@@ -1,3 +1,4 @@
+import FundaLogo from "@/components/brand/funda-logo";
 import Link from "next/link";
 
 export default function BlogFooter() {
@@ -24,6 +25,7 @@ export default function BlogFooter() {
         <div>
           <Link
             href="/"
+            aria-label="Funda home"
             style={{
               fontSize: "24px",
               fontWeight: 800,
@@ -34,7 +36,7 @@ export default function BlogFooter() {
               marginBottom: "12px",
             }}
           >
-            funda<span style={{ color: "#d9b46a" }}>.</span>
+            <FundaLogo width={104} decorative />
           </Link>
           <p
             style={{

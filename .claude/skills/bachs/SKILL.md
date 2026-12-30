@@ -61,26 +61,28 @@ Existing API keys do **not** get Virtual Account scopes automatically. Ensure th
 ### Architecture: Per-User Dedicated Virtual Accounts vs Platform Virtual Account
 Bachs issues **one virtual account per account, per currency (`NGN`)**:
 1. **Dedicated Virtual Account per User (via Connected Accounts)**:
-   - Create a Connected Account for the user (`POST /v1/accounts`):
+   - Create a Connected Account only when the customer submits their own name and BVN (`POST /v1/accounts`). Sending `configuration` is refused with `400 configuration_not_used` since 22 December 2026:
      ```json
      {
        "contact_email": "user@example.com",
-       "display_name": "Funda - Jane Doe",
+       "display_name": "Funda",
        "country": "NG",
-       "configuration": {
-         "merchant": { "capabilities": { "virtual_accounts": { "requested": true } } },
-         "recipient": { "capabilities": { "transfers": { "requested": true } } }
+       "entity_type": "individual",
+       "capabilities": {
+         "ngn_virtual_accounts": { "requested": true },
+         "payouts": { "requested": true },
+         "platform_transfers": { "requested": true }
        }
      }
      ```
-     The `display_name` becomes the bank account name senders see when transferring.
-   - Submit the representative (`POST /v1/accounts/{account_id}`):
-     - Requires `first_name`, `last_name`, `id_numbers: [{ type: "bvn", value: "...", issuing_country: "NG" }]`, and `relationship: { representative: true }`.
-     - **Important**: Bachs allows several connected accounts to use the **same representative and BVN** (e.g., the platform owner's BVN via `BACHS_REPRESENTATIVE_BVN`, `BACHS_REPRESENTATIVE_FIRST_NAME`, `BACHS_REPRESENTATIVE_LAST_NAME`), OR the user can supply their own BVN.
-   - Issue/Read the Virtual Account (`POST /v1/virtual-accounts` with `{ "currency": "NGN" }` and header `X-Account-Id: acct_...`):
-     - In sandbox, `virtual_accounts` is `active` immediately. In live mode, once `virtual_accounts` is `active` (reported via `capability.updated`), calling `POST /v1/virtual-accounts` returns or creates the permanent 10-digit NGN account number. Calling `POST` again is idempotent and returns the same number.
+     `contact_email` must be the person's own. Request no payment capability, or the account owes far more than a name and BVN.
+   - Submit the person (`POST /v1/accounts/{account_id}`): `{ "display_name": "Funda - Jane Doe", "fields": { "persons": [{ "first_name", "last_name", "bvn", "relationship": { "representative": true } }] } }`. `display_name` is the account name senders see. To correct someone, include their `id` from `GET /v1/accounts/{account_id}/persons`.
+     - **Never** reuse one person's BVN (including the platform owner's) for other customers, and never store or log a BVN.
+   - Read the decision from `GET /v1/accounts/{account_id}`: `capabilities.ngn_virtual_accounts.status` and `requirements` (`errors[].reason` is safe to show). `account.updated` and `capability.updated` report changes; `capability.updated` still uses the old name `virtual_accounts`.
+   - Once the capability is `active`, `POST /v1/virtual-accounts` with `{ "currency": "NGN" }` and `X-Account-Id` returns the permanent number (idempotent).
+   - Code: `lib/payments/bachs.ts`, `lib/payments/virtual-account-state.ts`.
 2. **Platform Virtual Account (`POST /v1/virtual-accounts` without `X-Account-Id`)**:
-   - Issues one permanent NGN account number for the main organization.
+   - Issues one permanent NGN account number for the main organization. Never show it to a customer as their own.
    - Match deposits using saved `sender_account_number` or a unique customer transfer reference in `narration`.
 
 ### Receiving & Crediting Virtual Account Deposits (`collection.succeeded`)
@@ -99,7 +101,7 @@ When a customer transfers money to a virtual account, Bachs delivers `collection
   - Handle `null` on all sender fields (`sender_name`, `sender_bank`, `sender_account_number`, `narration` can all be `null` depending on the sending bank).
   - Deduplicate durably on `event.id` and `data.charge_id`.
   - Remember the fee structure: Bachs deducts `1%` capped at `NGN 300` (`data.processing_fee`, `data.settlement_amount`).
-  - If the deposit landed on a Connected Account (`event.account`), optionally sweep `data.settlement_amount` back to the platform balance via `POST /v1/transfers` with `X-Account-Id: {event.account}` and `{ "destination": "self", "currency": "NGN", "amount": data.settlement_amount }`.
+  - If the deposit landed on a Connected Account (`event.account`), sweep `data.settlement_amount` back to the platform balance via `POST /v1/transfers` with `X-Account-Id: {event.account}` and `{ "destination": "self", "currency": "NGN", "amount": data.settlement_amount }`. Transfers draw on settled money only: `INSUFFICIENT_BALANCE` means retry later.
 - **No Artificial Minimums**:
   - Virtual account transfers have no minimum amount; customers can transfer any amount (`₦50`, `₦100`, `₦500`, etc.). Do not block small deposits in database constraints or UI forms.
 

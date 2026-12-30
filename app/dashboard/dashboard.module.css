@@ -338,21 +338,6 @@
   gap: 10px;
 }
 
-.brandLetter {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 11px;
-  background: linear-gradient(135deg, var(--brand-primary-bright) 0%, var(--brand-primary-hover) 100%);
-  color: #ffffff;
-  font-size: 18px;
-  font-weight: 800;
-  letter-spacing: -0.05em;
-  box-shadow: 0 4px 14px var(--accent-glow);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
 .brandText {
   display: flex;
   flex-direction: column;
@@ -365,10 +350,6 @@
   letter-spacing: -0.04em;
   color: var(--funda-text-primary);
   line-height: 1;
-}
-
-.appNameDot {
-  color: var(--accent-violet);
 }
 
 .liveStatusBeacon {
@@ -501,301 +482,13 @@
   color: var(--accent-violet);
 }
 
-/* --------------------------------------------------------------------------
-   HERO: SOFT, CALM WALLET CARD (Left Aligned, Gentle Borders & Shadows)
-   -------------------------------------------------------------------------- */
-.walletCardSection {
-  position: relative;
-  width: 100%;
-}
-
-.proWalletHeroCard {
-  position: relative;
-  width: 100%;
-  border-radius: 16px;
-  padding: 22px;
-  display: flex;
-  flex-direction: column;
-  background:
-    radial-gradient(circle at 15% 15%, rgba(102, 0, 51, 0.24) 0%, transparent 60%),
-    linear-gradient(165deg, #0c0d12 0%, #161822 100%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow:
-    0 18px 42px rgba(0, 0, 0, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(24px);
-  overflow: hidden;
-  color: #ffffff;
-}
-
-:global([data-theme="dark"]) .proWalletHeroCard {
-  background:
-    radial-gradient(circle at 10% 10%, rgba(102, 0, 51, 0.2) 0%, transparent 52%),
-    linear-gradient(170deg, #141012 0%, #0c090a 100%);
-  border-color: rgba(255, 255, 255, 0.045);
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.3);
-}
-
-.cardInnerGlow {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: linear-gradient(90deg, transparent 8%, rgba(255, 255, 255, 0.12), transparent 92%);
-}
-
 /* Card Top Row */
-.cardTopRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  position: relative;
-  z-index: 2;
-}
-
-.virtualAccountChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 25px;
-  padding: 0 8px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #e2e8f0;
-  font-size: 10.5px;
-  font-weight: 600;
-  cursor: pointer;
-  backdrop-filter: blur(14px);
-  transition: all 160ms ease;
-  font-family: inherit;
-}
-
-.virtualAccountChip:hover {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.22);
-}
-
-.phoneChipValue {
-  letter-spacing: 0.01em;
-  font-weight: 600;
-}
-
-.phoneChipPlaceholder {
-  color: #94a3b8;
-  letter-spacing: 0.02em;
-  font-size: 10px;
-}
-
-.phoneChipEditIcon {
-  display: grid;
-  place-items: center;
-  color: #94a3b8;
-  padding: 1px;
-  border-radius: 3px;
-  transition: all 140ms ease;
-}
-
-.phoneChipEditIcon:hover {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.phoneChipCopyIcon {
-  display: grid;
-  place-items: center;
-  color: #94a3b8;
-}
-
-.phoneChipEditCallout {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: #60a5fa;
-  font-size: 10px;
-  font-weight: 700;
-  padding: 1px 3px;
-  border-radius: 4px;
-}
-
-.phoneChipEditCallout:hover {
-  background: rgba(96, 165, 250, 0.15);
-}
-
-.nigeriaFlagPill {
-  font-size: 11px;
-}
-
-.cardRightControls {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.cardHistorySubtleBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: #cbd5e1;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 160ms ease;
-}
-
-.cardHistorySubtleBtn:hover {
-  background: rgba(255, 255, 255, 0.18);
-  color: #ffffff;
-}
-
-.cardIconBtn {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: #cbd5e1;
-  cursor: pointer;
-  transition: all 160ms ease;
-}
-
-.cardIconBtn:hover {
-  background: rgba(255, 255, 255, 0.2);
-  color: #ffffff;
-}
-
-.spinning svg {
-  animation: spin 700ms linear infinite;
-}
 
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
 
-/* Balance Left-Aligned Block */
-.balanceLeftBlock {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  text-align: left;
-  margin: 16px 0 20px;
-  position: relative;
-  z-index: 2;
-}
-
-.balanceSubLabel {
-  font-size: 12px;
-  font-weight: 500;
-  color: #94a3b8;
-  letter-spacing: 0.02em;
-  margin-bottom: 2px;
-}
-
-.balanceAmountRow {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-}
-
-.currencyPrefix {
-  font-size: 26px;
-  font-weight: 700;
-  color: #cbd5e1;
-  letter-spacing: -0.03em;
-}
-
-.balanceValue {
-  font-size: clamp(34px, 8.5vw, 44px);
-  font-weight: 800;
-  letter-spacing: -0.04em;
-  color: #ffffff;
-  line-height: 1;
-}
-
-.cashbackBadgeRow {
-  margin-top: 6px;
-}
-
-.cashbackBadgePill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: rgba(217, 180, 106, 0.14);
-  border: 1px solid rgba(217, 180, 106, 0.32);
-  color: #e6c785;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.cashbackBadgePill strong {
-  color: #ffffff;
-}
-
 /* Primary Action Buttons: [ Buy Data ] and [ + Add Funds ] */
-.heroPrimaryActionRow {
-  display: grid;
-  grid-template-columns: 1.7fr 1fr 1fr;
-  gap: 10px;
-  position: relative;
-  z-index: 2;
-  width: 100%;
-}
-
-.fundWalletPrimaryBtn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  height: 48px;
-  border: 0;
-  border-radius: 14px;
-  background: #ffffff;
-  color: #0a0a0a;
-  font-size: 14px;
-  font-weight: 780;
-  white-space: nowrap;
-  cursor: pointer;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
-  transition: background 160ms ease, transform 160ms ease;
-}
-
-.fundWalletPrimaryBtn:hover {
-  background: #f1f5f9;
-  transform: translateY(-1px);
-}
-
-.walletSecondaryActionBtn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 48px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 13px;
-  background: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
-  font-size: 12.5px;
-  font-weight: 700;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
-}
-
-.walletSecondaryActionBtn:hover {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.25);
-  transform: translateY(-1px);
-}
 
 .primaryBuyDataBtn {
   height: 46px;
@@ -844,11 +537,6 @@
   background: rgba(255, 255, 255, 0.18);
   border-color: rgba(255, 255, 255, 0.3);
   transform: translateY(-1px);
-}
-
-.actionBtnIcon {
-  display: grid;
-  place-items: center;
 }
 
 /* --------------------------------------------------------------------------
@@ -1788,48 +1476,59 @@
     0 2px 6px rgba(0, 0, 0, 0.15) !important;
 }
 
-/* Floating Light Popup Menu */
+/* Floating Frosted Popup Menu — aligned to the detached + action button */
 .quickActionFloatingMenu {
   position: absolute;
-  bottom: calc(100% + 20px);
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: calc(100% + 14px);
+  right: 0;
+  left: auto;
+  transform: none;
   width: 256px;
-  padding: 10px;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.97);
-  border: 1px solid rgba(255, 255, 255, 0.95);
+  padding: 8px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(0, 0, 0, 0.06);
   box-shadow:
-    0 24px 50px -6px rgba(0, 0, 0, 0.35),
-    0 4px 14px rgba(0, 0, 0, 0.1);
-  backdrop-filter: blur(28px) saturate(200%);
+    0 24px 48px -12px rgba(0, 0, 0, 0.16),
+    0 4px 12px -2px rgba(0, 0, 0, 0.05);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  animation: menuIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  gap: 2px;
+  transform-origin: bottom right;
+  animation: menuInRight 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
   z-index: 85;
 }
 
+@keyframes menuInRight {
+  from { opacity: 0; transform: translateY(8px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+:global([data-theme="dark"]) .quickActionFloatingMenu {
+  background: rgba(24, 24, 27, 0.92);
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow:
+    0 28px 56px -12px rgba(0, 0, 0, 0.65),
+    0 4px 14px -2px rgba(0, 0, 0, 0.3);
+}
+
 .quickActionFloatingMenu::after {
-  content: "";
-  position: absolute;
-  bottom: -6px;
-  left: 50%;
-  transform: translateX(-50%) rotate(45deg);
-  width: 12px;
-  height: 12px;
-  background: rgba(255, 255, 255, 0.97);
-  border-right: 1px solid rgba(226, 232, 240, 0.9);
-  border-bottom: 1px solid rgba(226, 232, 240, 0.9);
+  display: none;
 }
 
 .quickMenuHeader {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 8px 6px;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
-  margin-bottom: 2px;
+  padding: 6px 10px 8px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+  margin-bottom: 3px;
+}
+
+:global([data-theme="dark"]) .quickMenuHeader {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
 }
 
 .quickMenuTitle {
@@ -1840,35 +1539,53 @@
   color: #64748b;
 }
 
+:global([data-theme="dark"]) .quickMenuTitle {
+  color: #94a3b8;
+}
+
 .quickMenuBadge {
   font-size: 9.5px;
   font-weight: 650;
-  padding: 2px 6px;
+  padding: 2px 7px;
   border-radius: 999px;
-  background: rgba(102, 0, 51, 0.12);
-  color: #4d0026;
-  border: 1px solid rgba(102, 0, 51, 0.25);
+  background: rgba(102, 0, 51, 0.08);
+  color: #660033;
+  border: 1px solid rgba(102, 0, 51, 0.14);
+}
+
+:global([data-theme="dark"]) .quickMenuBadge {
+  background: rgba(245, 184, 212, 0.12);
+  color: #f5b8d4;
+  border-color: rgba(245, 184, 212, 0.22);
 }
 
 .quickMenuItem {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   padding: 8px 10px;
-  border-radius: 12px;
+  border-radius: 14px;
   border: 1px solid transparent;
   background: transparent;
   color: #0f172a;
   font-size: 13px;
   cursor: pointer;
-  transition: all 160ms ease;
+  transition: background 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
   width: 100%;
   text-align: left;
 }
 
+:global([data-theme="dark"]) .quickMenuItem {
+  color: #f4f4f5;
+}
+
 .quickMenuItem:hover {
-  background: rgba(0, 0, 0, 0.04);
+  background: rgba(15, 23, 42, 0.045);
   transform: translateX(2px);
+}
+
+:global([data-theme="dark"]) .quickMenuItem:hover {
+  background: rgba(255, 255, 255, 0.07);
 }
 
 .quickMenuItemText {
@@ -1879,10 +1596,14 @@
 }
 
 .quickMenuItemTitle {
-  font-size: 12.5px;
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: 600;
   color: #0f172a;
   line-height: 1.25;
+}
+
+:global([data-theme="dark"]) .quickMenuItemTitle {
+  color: #f4f4f5;
 }
 
 .quickMenuItemSub {
@@ -1897,13 +1618,17 @@
   justify-content: center;
   color: #94a3b8;
   opacity: 0.7;
-  transition: transform 160ms ease, opacity 160ms ease, color 160ms ease;
+  transition: transform 180ms ease, opacity 180ms ease, color 180ms ease;
 }
 
 .quickMenuItem:hover .quickMenuChevron {
   opacity: 1;
   transform: translateX(2px);
-  color: #0284c7;
+  color: #660033;
+}
+
+:global([data-theme="dark"]) .quickMenuItem:hover .quickMenuChevron {
+  color: #f5b8d4;
 }
 
 .menuItemIcon {
@@ -1959,7 +1684,7 @@
   animation: overlayFade 200ms ease both;
 }
 
-:global(body:has([data-recharge-modal]) [data-funda-chat]) {
+:global(body:has([data-recharge-modal], [data-fund-modal]) [data-funda-chat]) {
   visibility: hidden;
   pointer-events: none;
 }
@@ -4270,10 +3995,6 @@
     padding-inline: 14px;
   }
 
-  .balanceValue {
-    font-size: 30px;
-  }
-
   .bentoServicesGrid {
     gap: 8px;
   }
@@ -4294,8 +4015,6 @@
   }
 
   .bentoServiceTile,
-  .fundWalletPrimaryBtn,
-  .walletSecondaryActionBtn,
   .primaryBuyDataBtn,
   .primaryAddFundsBtn,
   .dockCenterFloatingBtn {
@@ -6293,118 +6012,6 @@
   color: var(--funda-text-muted);
 }
 
-/* ---------- Wallet card ---------- */
-.iosViewport .proWalletHeroCard {
-  isolation: isolate;
-  border-radius: 18px;
-  padding: 24px;
-  background:
-    radial-gradient(120% 90% at 100% 0%, rgba(217, 180, 106, 0.16) 0%, transparent 45%),
-    radial-gradient(90% 120% at 0% 100%, rgba(140, 26, 79, 0.55) 0%, transparent 55%),
-    linear-gradient(150deg, #2a0015 0%, #4a0027 48%, #160009 100%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow:
-    0 30px 60px -24px rgba(61, 0, 31, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12);
-}
-
-/* Thin orbital lines, echoing the landing artwork */
-.iosViewport .proWalletHeroCard::before,
-.iosViewport .proWalletHeroCard::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  pointer-events: none;
-}
-
-.iosViewport .proWalletHeroCard::before {
-  width: 420px;
-  height: 420px;
-  right: -170px;
-  top: -210px;
-}
-
-.iosViewport .proWalletHeroCard::after {
-  width: 300px;
-  height: 300px;
-  right: -110px;
-  top: -150px;
-  border-color: rgba(217, 180, 106, 0.16);
-}
-
-.iosViewport .cardInnerGlow {
-  background: linear-gradient(90deg, transparent 8%, rgba(255, 255, 255, 0.22), transparent 92%);
-}
-
-.iosViewport .virtualAccountChip,
-.iosViewport .cardHistorySubtleBtn,
-.iosViewport .cardIconBtn {
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.12);
-}
-
-.iosViewport .balanceLeftBlock {
-  margin: 30px 0 26px;
-}
-
-.iosViewport .balanceSubLabel {
-  color: rgba(255, 255, 255, 0.6);
-  font-size: 12.5px;
-  letter-spacing: 0.01em;
-}
-
-.iosViewport .currencyPrefix {
-  color: var(--rd-gold);
-  font-size: 28px;
-  font-weight: 500;
-}
-
-.iosViewport .balanceValue {
-  font-size: clamp(40px, 10vw, 58px);
-  font-weight: 600;
-  letter-spacing: -0.055em;
-  line-height: 1;
-}
-
-.iosViewport .cashbackBadgePill {
-  border-radius: 8px;
-  padding: 5px 12px;
-}
-
-.iosViewport .heroPrimaryActionRow {
-  grid-template-columns: 1.4fr 1fr 1fr;
-}
-
-.iosViewport .fundWalletPrimaryBtn,
-.iosViewport .walletSecondaryActionBtn {
-  height: 50px;
-  border-radius: 12px;
-}
-
-.iosViewport .fundWalletPrimaryBtn {
-  background: #ffffff;
-  color: var(--rd-burgundy-deep);
-  box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.45);
-}
-
-.iosViewport .fundWalletPrimaryBtn:hover {
-  background: #f7efe0;
-}
-
-.iosViewport .walletSecondaryActionBtn {
-  background: rgba(255, 255, 255, 0.07);
-  border-color: rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(12px);
-}
-
-.iosViewport .walletSecondaryActionBtn:hover {
-  background: rgba(255, 255, 255, 0.14);
-  border-color: rgba(217, 180, 106, 0.45);
-}
-
 /* ---------- Section headings ---------- */
 .iosViewport .sectionEyebrow {
   font-size: 10px;
@@ -6611,77 +6218,133 @@
   border: 0;
 }
 
-/* ---------- Bottom nav: smoked-glass bar, quiet active pill, burgundy action ---------- */
+/* ---------- Bottom nav: restrained floating glass pill + detached matte action ---------- */
+.floatingDockShell {
+  position: fixed;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: min(calc(100% - 28px), 380px);
+  pointer-events: none;
+}
+
+.floatingDockShell > * {
+  pointer-events: auto;
+}
+
 .iosViewport .floatingIosDock,
 :global([data-theme="dark"]) .iosViewport .floatingIosDock {
-  display: flex;
+  position: relative;
+  bottom: auto;
+  left: auto;
+  transform: none;
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: center;
   gap: 2px;
   width: auto;
-  height: auto;
+  height: 60px;
   padding: 5px;
-  border-radius: 18px;
-  background: linear-gradient(180deg, rgba(30, 30, 32, 0.96) 0%, rgba(12, 12, 13, 0.98) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.92);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.07),
-    0 1px 2px rgba(0, 0, 0, 0.2),
-    0 22px 44px -16px rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(16px) saturate(160%);
-  -webkit-backdrop-filter: blur(16px) saturate(160%);
+    0 1px 2px rgba(0, 0, 0, 0.04),
+    0 12px 32px -8px rgba(0, 0, 0, 0.12),
+    0 0 0 0.5px rgba(0, 0, 0, 0.05);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
 }
 
 :global([data-theme="dark"]) .iosViewport .floatingIosDock {
-  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(24, 24, 27, 0.84);
+  border-color: rgba(255, 255, 255, 0.09);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 22px 44px -16px rgba(0, 0, 0, 0.8);
+    0 14px 36px -8px rgba(0, 0, 0, 0.65);
 }
 
 .iosViewport .dockTabBtn,
 :global([data-theme="dark"]) .iosViewport .dockTabBtn {
-  flex-direction: row;
-  gap: 7px;
-  height: 40px;
-  min-width: 40px;
-  padding: 0 10px;
-  border-radius: 13px;
-  color: rgba(255, 255, 255, 0.62);
-  transition: background 260ms ease, color 200ms ease, padding 260ms cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 50px;
+  min-width: 0;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #6b7280;
+  transition:
+    background 200ms ease,
+    color 180ms ease,
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.iosViewport .dockTabBtn:hover,
+:global([data-theme="dark"]) .iosViewport .dockTabBtn {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.iosViewport .dockTabBtn:hover {
+  color: #111827;
+  background: rgba(0, 0, 0, 0.03);
+}
+
 :global([data-theme="dark"]) .iosViewport .dockTabBtn:hover {
-  color: rgba(255, 255, 255, 0.86);
-  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.iosViewport .dockTabBtn:active {
+  transform: scale(0.94);
 }
 
 .iosViewport .dockTabBtn:hover .dockIconWrapper {
   transform: none;
 }
 
-/* Inactive labels stay readable to screen readers but hidden visually */
 .iosViewport .dockLabel {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip: auto;
   white-space: nowrap;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: inherit;
 }
 
 .iosViewport .dockTabActive,
-.iosViewport .dockTabActive:hover,
-:global([data-theme="dark"]) .iosViewport .dockTabActive {
-  padding: 0 14px 0 11px;
-  background: #ffffff;
-  box-shadow: 0 4px 12px -6px rgba(0, 0, 0, 0.5);
-  color: #0b0b0c !important;
+.iosViewport .dockTabActive:hover {
+  background: rgba(0, 0, 0, 0.06);
+  box-shadow: none;
+  color: #0b0b0d !important;
+}
+
+:global([data-theme="dark"]) .iosViewport .dockTabActive,
+:global([data-theme="dark"]) .iosViewport .dockTabActive:hover {
+  background: rgba(255, 255, 255, 0.13);
+  box-shadow: none;
+  color: #ffffff !important;
 }
 
 .iosViewport .dockTabActive .dockIconWrapper,
 :global([data-theme="dark"]) .iosViewport .dockTabActive .dockIconWrapper {
-  color: #0b0b0c !important;
+  color: inherit !important;
   transform: none;
 }
 
@@ -6692,50 +6355,72 @@
   height: auto;
   overflow: visible;
   clip: auto;
-  color: #0b0b0c !important;
-  font-size: 12px;
+  color: inherit !important;
+  font-size: 10px;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 
 .iosViewport .dockCenterElevatedContainer {
-  margin: 0 4px;
+  position: relative;
+  flex-shrink: 0;
+  margin: 0;
 }
 
 .iosViewport .dockIconWrapper svg {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
 }
 
 .iosViewport .dockCenterFloatingBtn,
 :global([data-theme="dark"]) .iosViewport .dockCenterFloatingBtn {
-  width: 40px;
-  height: 40px;
-  border: 1px solid rgba(217, 180, 106, 0.38);
-  border-radius: 13px;
-  background: linear-gradient(180deg, #8a1d52 0%, #5a002d 100%);
+  width: 60px;
+  height: 60px;
+  border: 0;
+  border-radius: 999px;
+  background: #0d0d0f;
+  color: #ffffff;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 8px 18px -8px rgba(102, 0, 51, 0.9);
+    0 2px 6px rgba(0, 0, 0, 0.08),
+    0 12px 28px -8px rgba(0, 0, 0, 0.28);
   transform: none;
-  transition: transform 300ms cubic-bezier(0.16, 1, 0.3, 1), background 200ms ease, box-shadow 200ms ease;
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    background 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+:global([data-theme="dark"]) .iosViewport .dockCenterFloatingBtn {
+  background: #f4f4f5;
+  color: #0b0b0d;
+  box-shadow:
+    0 12px 30px -8px rgba(0, 0, 0, 0.65);
 }
 
 .iosViewport .dockCenterFloatingBtn:hover {
-  background: linear-gradient(180deg, #9a2560 0%, #660033 100%);
-  transform: rotate(90deg);
+  background: #1f1f23;
+  transform: scale(1.03);
+}
+
+:global([data-theme="dark"]) .iosViewport .dockCenterFloatingBtn:hover {
+  background: #ffffff;
+  transform: scale(1.03);
 }
 
 .iosViewport .dockCenterFloatingBtn:active {
-  transform: scale(0.95);
+  transform: scale(0.93);
 }
 
-.iosViewport .dockCenterActive,
+.iosViewport .dockCenterActive {
+  background: #27272a !important;
+  color: #ffffff !important;
+  transform: rotate(45deg) !important;
+}
+
 :global([data-theme="dark"]) .iosViewport .dockCenterActive {
-  background: rgba(255, 255, 255, 0.1) !important;
-  border-color: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  background: #e4e4e7 !important;
+  color: #0b0b0d !important;
   transform: rotate(45deg) !important;
 }
 
@@ -6746,17 +6431,17 @@
   bottom: 0;
   left: 0;
   z-index: 79;
-  height: calc(110px + env(safe-area-inset-bottom));
+  height: calc(112px + env(safe-area-inset-bottom));
   pointer-events: none;
-  background: linear-gradient(to top, rgba(251, 251, 250, 0.75), rgba(251, 251, 250, 0));
+  background: linear-gradient(to top, rgba(251, 251, 250, 0.8), rgba(251, 251, 250, 0));
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  mask-image: linear-gradient(to top, #000 45%, transparent);
-  -webkit-mask-image: linear-gradient(to top, #000 45%, transparent);
+  mask-image: linear-gradient(to top, #000 38%, transparent);
+  -webkit-mask-image: linear-gradient(to top, #000 38%, transparent);
 }
 
 :global([data-theme="dark"]) .dockBackdropBlur {
-  background: linear-gradient(to top, rgba(10, 10, 10, 0.8), rgba(10, 10, 10, 0));
+  background: linear-gradient(to top, rgba(10, 10, 12, 0.82), rgba(10, 10, 12, 0));
 }
 
 /* ---------- Dark mode specifics ---------- */
@@ -7543,32 +7228,34 @@
   }
 }
 
-/* ---------- Bottom nav: a touch larger on desktop, padding kept tight ---------- */
+/* ---------- Bottom nav: balanced desktop scale ---------- */
 @media (min-width: 960px) {
+  .floatingDockShell {
+    width: min(calc(100% - 32px), 424px);
+    gap: 12px;
+  }
+
   .iosViewport .floatingIosDock,
   :global([data-theme="dark"]) .iosViewport .floatingIosDock {
+    width: auto;
+    height: 62px;
     gap: 4px;
     padding: 5px;
-    border-radius: 20px;
+    border-radius: 999px;
   }
 
   .iosViewport .dockTabBtn,
   :global([data-theme="dark"]) .iosViewport .dockTabBtn {
-    height: 46px;
-    min-width: 54px;
-    padding: 0 12px;
-    border-radius: 15px;
+    height: 52px;
+    min-width: 0;
+    padding: 0 10px;
+    border-radius: 999px;
   }
 
-  .iosViewport .dockTabActive,
-  .iosViewport .dockTabActive:hover,
-  :global([data-theme="dark"]) .iosViewport .dockTabActive {
-    padding: 0 16px 0 13px;
-  }
-
+  .iosViewport .dockLabel,
   .iosViewport .dockTabActive .dockLabel,
   :global([data-theme="dark"]) .iosViewport .dockTabActive .dockLabel {
-    font-size: 13px;
+    font-size: 10.5px;
   }
 
   .iosViewport .dockIconWrapper svg {
@@ -7577,14 +7264,14 @@
   }
 
   .iosViewport .dockCenterElevatedContainer {
-    margin: 0 6px;
+    margin: 0;
   }
 
   .iosViewport .dockCenterFloatingBtn,
   :global([data-theme="dark"]) .iosViewport .dockCenterFloatingBtn {
-    width: 46px;
-    height: 46px;
-    border-radius: 15px;
+    width: 62px;
+    height: 62px;
+    border-radius: 999px;
   }
 }
 
@@ -7845,13 +7532,6 @@
 
 /* ---------- Phones ---------- */
 @media (max-width: 600px) {
-  .iosViewport .heroPrimaryActionRow {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .iosViewport .fundWalletPrimaryBtn {
-    grid-column: 1 / -1;
-  }
 
   .iosViewport .tileIconBackdrop,
   .iosViewport .tileIconBackdrop[data-tone] {
@@ -8061,17 +7741,6 @@ a.quickToolCard:hover {
   white-space: nowrap;
 }
 
-.quickToolAction {
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: var(--rd-soft, rgba(0, 0, 0, 0.04));
-  color: var(--funda-text-secondary);
-}
-
 .quickToolMeta {
   flex-shrink: 0;
   padding: 3px 8px;
@@ -8086,10 +7755,4 @@ a.quickToolCard:hover {
 :global([data-theme="dark"]) .quickToolIcon {
   background: rgba(224, 112, 159, 0.12);
   color: #e0709f;
-}
-
-@media (min-width: 600px) {
-  .quickToolWide {
-    grid-column: auto;
-  }
 }

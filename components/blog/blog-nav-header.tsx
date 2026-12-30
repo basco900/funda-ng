@@ -1,8 +1,11 @@
 "use client";
 
+import FundaLogo from "@/components/brand/funda-logo";
+
 import Link from "next/link";
 import { useTheme } from "@/lib/theme";
 import { MoonIcon, SunIcon } from "@/app/onboarding/icons";
+import styles from "./blog-nav-header.module.css";
 
 export default function BlogNavHeader() {
   const { resolved, toggleTheme } = useTheme();
@@ -15,25 +18,17 @@ export default function BlogNavHeader() {
         zIndex: 50,
         backdropFilter: "blur(14px)",
         WebkitBackdropFilter: "blur(14px)",
-        background: "rgba(251, 251, 250, 0.85)",
+        background: "color-mix(in srgb, var(--background) 85%, transparent)",
         borderBottom: "1px solid var(--border)",
       }}
       className="dark:bg-[rgba(10,10,10,0.85)]"
     >
-      <div
-        style={{
-          maxWidth: "1180px",
-          margin: "0 auto",
-          padding: "14px 20px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-        }}
-      >
+      <div className={styles.row}>
         {/* Brand */}
-        <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+        <div className={styles.brandGroup}>
           <Link
             href="/"
+            aria-label="Funda home"
             style={{
               fontSize: "22px",
               fontWeight: 800,
@@ -42,10 +37,11 @@ export default function BlogNavHeader() {
               textDecoration: "none",
             }}
           >
-            funda<span style={{ color: "#d9b46a" }}>.</span>
+            <FundaLogo width={104} decorative />
           </Link>
 
           <span
+            className={styles.divider}
             style={{
               height: "18px",
               width: "1px",
@@ -55,12 +51,12 @@ export default function BlogNavHeader() {
 
           <Link
             href="/coupons"
+            className={styles.couponsLink}
             style={{
               fontSize: "14px",
               fontWeight: 600,
               color: "var(--text-primary)",
               textDecoration: "none",
-              display: "flex",
               alignItems: "center",
               gap: "6px",
             }}
@@ -69,12 +65,12 @@ export default function BlogNavHeader() {
           </Link>
           <Link
             href="/blog"
+            className={styles.blogLink}
             style={{
               fontSize: "14px",
               fontWeight: 600,
               color: "var(--text-primary)",
               textDecoration: "none",
-              display: "flex",
               alignItems: "center",
               gap: "6px",
             }}
@@ -84,7 +80,7 @@ export default function BlogNavHeader() {
         </div>
 
         {/* Navigation & CTAs */}
-        <nav style={{ display: "flex", alignItems: "center", gap: "14px" }}>
+        <nav className={styles.actions}>
           <Link
             href="/services"
             style={{
@@ -121,6 +117,7 @@ export default function BlogNavHeader() {
               color: "var(--text-primary)",
               width: "36px",
               height: "36px",
+              flexShrink: 0,
               borderRadius: "50%",
               display: "flex",
               alignItems: "center",
@@ -144,6 +141,7 @@ export default function BlogNavHeader() {
               display: "inline-flex",
               alignItems: "center",
               gap: "4px",
+              whiteSpace: "nowrap",
               boxShadow: "0 2px 8px rgba(102, 0, 51, 0.2)",
             }}
           >

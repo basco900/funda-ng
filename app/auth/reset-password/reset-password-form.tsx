@@ -1,5 +1,7 @@
 "use client";
 
+import FundaLogo from "@/components/brand/funda-logo";
+
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -116,7 +118,7 @@ export default function ResetPasswordForm() {
           </Link>
           <h1 id="reset-password-title" className={styles.title}>New password.</h1>
           <span className={styles.brandMark}>
-            funda<span>.</span>
+            <FundaLogo width={76} />
           </span>
         </div>
 

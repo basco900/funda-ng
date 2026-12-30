@@ -1,0 +1,25 @@
+.logo {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: var(--funda-logo-width);
+  aspect-ratio: var(--funda-logo-ratio);
+  background-color: #660033;
+  mask-image: var(--funda-logo-image);
+  mask-size: var(--funda-logo-size);
+  mask-position: var(--funda-logo-position);
+  mask-repeat: no-repeat;
+  vertical-align: middle;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+:global([data-theme="dark"]) .logo[data-tone="auto"],
+.logo[data-tone="white"] {
+  background-color: #ffffff;
+}
+
+@media (forced-colors: active) {
+  .logo {
+    background-color: CanvasText;
+  }
+}

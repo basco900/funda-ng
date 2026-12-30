@@ -1,0 +1,54 @@
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 14px 20px;
+}
+
+.brandGroup,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.actions {
+  flex-shrink: 0;
+  gap: 14px;
+}
+
+.couponsLink,
+.blogLink {
+  display: inline-flex;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .row {
+    gap: 12px;
+    padding: 14px 16px;
+  }
+
+  .brandGroup,
+  .actions {
+    gap: 10px;
+  }
+
+  .brandGroup [data-funda-logo] {
+    width: 88px;
+  }
+
+  .blogLink,
+  .divider {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .couponsLink {
+    display: none;
+  }
+}

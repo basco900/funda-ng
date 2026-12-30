@@ -1,3 +1,4 @@
+import FundaLogo from "@/components/brand/funda-logo";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getAdminSession } from "../../../lib/admin/auth";
@@ -20,7 +21,7 @@ export default async function AdminLoginPage() {
       <div className={styles.authFrame}>
         <aside className={styles.authBrandPanel} aria-label="Funda administration">
           <Link className={styles.authWordmark} href="/" aria-label="Funda home">
-            funda<span>.</span>
+            <FundaLogo width={112} tone="white" decorative />
           </Link>
           <div className={styles.authBrandMessage}>
             <h2>Keep every payment moving.</h2>

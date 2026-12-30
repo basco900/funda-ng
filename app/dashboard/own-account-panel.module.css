@@ -1,0 +1,248 @@
+.own {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 24px 18px 18px;
+  border-radius: 18px;
+  background: rgb(102 0 51 / 0.05);
+  text-align: center;
+}
+
+.bank,
+.name {
+  color: var(--funda-text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.number {
+  color: var(--funda-text-primary);
+  font-size: 32px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+  line-height: 1.25;
+}
+
+.own .primary {
+  margin-top: 16px;
+}
+
+.primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 14px;
+  background: #660033;
+  color: #ffffff;
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 160ms ease, transform 160ms ease, opacity 160ms ease;
+}
+
+.primary:hover:not(:disabled) {
+  background: #4d0026;
+}
+
+.primary:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.primary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  padding: 10px 14px 10px 10px;
+  border: 0;
+  border-radius: 14px;
+  background: rgb(102 0 51 / 0.05);
+  color: var(--funda-text-primary);
+  font: inherit;
+  text-align: left;
+}
+
+button.row {
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+
+button.row:hover {
+  background: rgb(102 0 51 / 0.09);
+}
+
+.row strong {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.badge {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgb(102 0 51 / 0.1);
+  color: #660033;
+}
+
+.rejected .badge {
+  background: rgb(180 83 9 / 0.12);
+  color: #b45309;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.back {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 8px 0 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--funda-text-primary);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.names {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--funda-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* 16px stops iOS from zooming the page when a field is focused. */
+.field input {
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid rgb(0 0 0 / 0.1);
+  border-radius: 14px;
+  background: #f8fafc;
+  color: var(--funda-text-primary);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  outline: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.field input:focus {
+  border-color: #660033;
+  box-shadow: 0 0 0 3px rgb(102 0 51 / 0.1);
+}
+
+.field .bvn {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+}
+
+.consent {
+  margin: 0;
+  color: var(--funda-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.error {
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: rgb(220 38 38 / 0.08);
+  color: #b91c1c;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.primary:focus-visible,
+.back:focus-visible,
+button.row:focus-visible {
+  outline: 2px solid #b0125f;
+  outline-offset: 2px;
+}
+
+.spin {
+  animation: spin 900ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+:global([data-theme="dark"]) .own,
+:global([data-theme="dark"]) .row {
+  background: rgb(255 255 255 / 0.05);
+}
+
+:global([data-theme="dark"]) button.row:hover {
+  background: rgb(255 255 255 / 0.08);
+}
+
+:global([data-theme="dark"]) .badge {
+  background: rgb(224 112 159 / 0.14);
+  color: #e88bb2;
+}
+
+:global([data-theme="dark"]) .rejected .badge {
+  background: rgb(251 191 36 / 0.14);
+  color: #fbbf24;
+}
+
+:global([data-theme="dark"]) .primary {
+  background: #99004d;
+}
+
+:global([data-theme="dark"]) .field input {
+  border-color: rgb(255 255 255 / 0.12);
+  background: rgb(255 255 255 / 0.05);
+}
+
+:global([data-theme="dark"]) .error {
+  background: rgb(248 113 113 / 0.12);
+  color: #fca5a5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation-duration: 2.4s;
+  }
+}
